@@ -4,11 +4,13 @@
  * Najważniejsza zasada, którą pokazuje inspektor pakietu:
  *   • adresy MAC obowiązują tylko w obrębie jednego segmentu L2 – każdy router/przełącznik L3
  *     wpisuje SWÓJ MAC jako źródłowy i MAC następnego skoku jako docelowy,
- *   • adresy IP zostają te same od nadawcy do odbiorcy (wyjątek: NAT na R1 – Etap 2),
+ *   • adresy IP zostają te same od nadawcy do odbiorcy (wyjątek: NAT/PAT na R1),
  *   • TTL maleje o 1 na każdym routerze,
- *   • tag 802.1Q pojawia się tylko na łączach trunk.
+ *   • tag 802.1Q pojawia się tylko na łączach trunk,
+ *   • ACL na interfejsie wejściowym routera/SVI może pakiet zatrzymać.
  */
-import type { Device, DeviceId, Packet, PacketHop, PacketLayers, ScenarioStep, Topology } from '../types';
+import type { Device, DeviceId, Link, NatEntry, Packet, PacketHop, PacketLayers, ScenarioStep, Topology } from '../types';
+import { evaluateAcl, formatAclRule } from './acl';
 import { getDevice, getIface, isL3, linkEnds, primaryIface, sviFor } from './network';
 import { broadcastDomain, findPath, linkKind, vlansAlongPath, type Path } from './routing';
 
@@ -50,6 +52,27 @@ function l3Points(topo: Topology, path: Path, vlans: (number | undefined)[]): nu
   return pts;
 }
 
+/** Czy łącze leży po stronie „nat outside” routera (czyli w internecie). */
+function isOutsideLink(topo: Topology, link: Link): boolean {
+  return [link.a, link.b].some((e) => getIface(getDevice(topo, e.device), e.iface).nat === 'outside');
+}
+
+/** Czy adres podlega translacji (pasuje do ACL NAT-INSIDE). */
+function isInsideLocal(topo: Topology, ip: string): boolean {
+  const acl = topo.acls.find((a) => a.name === 'NAT-INSIDE');
+  return !!acl && evaluateAcl(acl, { protocol: 'TCP', src: ip, dst: '0.0.0.0' }).action === 'permit';
+}
+
+/** ACL wejściowa na urządzeniu L3 dla ramki przychodzącej danym łączem. */
+function ingressAcl(topo: Topology, deviceId: DeviceId, link: Link, vlan: number | undefined) {
+  const dev = getDevice(topo, deviceId);
+  const iface = getIface(dev, linkEnds(link, deviceId).self.iface);
+  const name = dev.kind === 'l3switch' && iface.mode !== 'routed' && vlan !== undefined ? sviFor(dev, vlan)?.aclIn : iface.aclIn;
+  return name ? topo.acls.find((a) => a.name === name) : undefined;
+}
+
+const ep = (ip: string, port?: number) => (port ? `${ip}:${port}` : ip);
+
 export interface PacketSpec {
   from: DeviceId;
   to: DeviceId;
@@ -60,6 +83,7 @@ export interface PacketSpec {
   app?: ScenarioStep['app'];
   broadcast?: boolean;
   dstMacOverride?: string;
+  tcpFlags?: string;
 }
 
 /** Buduje jeden pakiet wzdłuż ścieżki `from → to`. Zwraca null, gdy brak ścieżki. */
@@ -69,11 +93,26 @@ export function buildPacketAlong(topo: Topology, spec: PacketSpec, path: Path): 
   const origin = getDevice(topo, spec.from);
   let ttl = initialTtl(origin);
   const hops: PacketHop[] = [];
+  let blockedAt: Packet['blockedAt'];
+  let nat: NatEntry | undefined;
+  let wasOutside = false;
+  const ipProto = spec.transport === 'ICMP' ? 'ICMP' : spec.transport === 'TCP' ? 'TCP' : 'UDP';
 
   for (let s = 0; s < points.length - 1; s++) {
     const start = points[s];
     const end = points[s + 1];
-    if (s > 0) ttl -= 1; // router przekazał pakiet dalej
+    if (s > 0) {
+      // Pakiet dotarł do routera / SVI: najpierw ACL na interfejsie wejściowym, potem routing
+      const acl = spec.transport === 'ARP' ? undefined : ingressAcl(topo, path.devices[start], path.links[start - 1], vlans[start - 1]);
+      if (acl) {
+        const verdict = evaluateAcl(acl, { protocol: ipProto, src: spec.src.ip, dst: spec.dst.ip, dstPort: spec.dst.port });
+        if (verdict.action === 'deny') {
+          blockedAt = { device: path.devices[start], acl: acl.name, rule: verdict.rule ? formatAclRule(verdict.rule) : 'deny any (niejawne)' };
+          break;
+        }
+      }
+      ttl -= 1; // router przekazał pakiet dalej
+    }
 
     const firstLink = path.links[start];
     const lastLink = path.links[end - 1];
@@ -95,14 +134,39 @@ export function buildPacketAlong(topo: Topology, spec: PacketSpec, path: Path): 
       };
       if (kind.kind === 'trunk' && vlans[i] !== undefined) layers.dot1q = { vlan: vlans[i]! };
       if (spec.transport !== 'ARP') {
-        layers.ip = {
-          src: spec.src.ip,
-          dst: spec.dst.ip,
-          ttl,
-          protocol: spec.transport === 'ICMP' ? 'ICMP' : spec.transport,
-        };
+        // NAT/PAT: po stronie internetu adres wewnętrzny zastępuje publiczny adres R1.
+        // UPROSZCZENIE: IOS zachowuje port źródłowy, jeśli jest wolny – zakładamy, że zawsze jest.
+        const outside = isOutsideLink(topo, link);
+        let src = spec.src.ip;
+        let dst = spec.dst.ip;
+        if (outside && isInsideLocal(topo, src)) {
+          src = topo.publicIp;
+          if (!wasOutside) {
+            layers.natNote = {
+              pl: `R1 PAT (inside → outside): źródło ${ep(spec.src.ip, spec.src.port)} → ${ep(src, spec.src.port)}`,
+              en: `R1 PAT (inside → outside): source ${ep(spec.src.ip, spec.src.port)} → ${ep(src, spec.src.port)}`,
+            };
+            nat = {
+              proto: ipProto.toLowerCase() as NatEntry['proto'],
+              insideGlobal: ep(src, spec.src.port),
+              insideLocal: ep(spec.src.ip, spec.src.port),
+              outsideLocal: ep(dst, spec.dst.port),
+              outsideGlobal: ep(dst, spec.dst.port),
+            };
+          }
+        }
+        if (outside && isInsideLocal(topo, dst)) dst = topo.publicIp;
+        if (!outside && wasOutside && isInsideLocal(topo, dst)) {
+          // Odpowiedź z internetu: R1 odnajduje wpis w tabeli i przywraca adres wewnętrzny
+          layers.natNote = {
+            pl: `R1 PAT (outside → inside): cel ${ep(topo.publicIp, spec.dst.port)} → ${ep(dst, spec.dst.port)}`,
+            en: `R1 PAT (outside → inside): destination ${ep(topo.publicIp, spec.dst.port)} → ${ep(dst, spec.dst.port)}`,
+          };
+        }
+        wasOutside = outside;
+        layers.ip = { src, dst, ttl, protocol: ipProto };
         if (spec.transport === 'TCP' || spec.transport === 'UDP') {
-          layers.transport = { kind: spec.transport, srcPort: spec.src.port ?? 0, dstPort: spec.dst.port ?? 0 };
+          layers.transport = { kind: spec.transport, srcPort: spec.src.port ?? 0, dstPort: spec.dst.port ?? 0, flags: spec.tcpFlags };
         }
       }
       if (spec.app) layers.app = spec.app;
@@ -110,7 +174,7 @@ export function buildPacketAlong(topo: Topology, spec: PacketSpec, path: Path): 
     }
   }
 
-  return { id: nextId(), protocol: spec.protocol, hops, broadcast: spec.broadcast };
+  return { id: nextId(), protocol: spec.protocol, hops, broadcast: spec.broadcast, blockedAt, nat };
 }
 
 /**

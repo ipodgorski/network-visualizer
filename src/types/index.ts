@@ -221,6 +221,15 @@ export interface PacketHop {
   layers: PacketLayers;
 }
 
+/** Wpis tabeli translacji PAT (jak w `show ip nat translations`). */
+export interface NatEntry {
+  proto: 'tcp' | 'udp' | 'icmp';
+  insideGlobal: string;
+  insideLocal: string;
+  outsideLocal: string;
+  outsideGlobal: string;
+}
+
 export interface Packet {
   id: string;
   protocol: Protocol;
@@ -228,7 +237,10 @@ export interface Packet {
   broadcast?: boolean;
   /** Pakiet „główny” w kroku scenariusza (kopie z rozgłoszenia są przygaszone). */
   primary?: boolean;
-  blockedAt?: { device: DeviceId; reason: LocalizedText };
+  /** Pakiet zatrzymany przez ACL – animacja kończy się blokadą na tym urządzeniu. */
+  blockedAt?: { device: DeviceId; acl: string; rule: string };
+  /** Translacja wykonana po drodze (wychodzący ruch przez R1). */
+  nat?: NatEntry;
 }
 
 // ---------- scenariusze ----------
@@ -254,6 +266,8 @@ export interface ScenarioStep {
   broadcast?: boolean;
   /** Wymuszony docelowy MAC (np. odpowiedź do klienta, który nie ma jeszcze IP). */
   dstMacOverride?: string;
+  /** Flagi TCP pokazywane w inspektorze, np. 'SYN', 'ACK, PSH'. */
+  tcpFlags?: string;
   app: AppLayer;
   explanation: LocalizedText;
   sideEffects?: SideEffect[];

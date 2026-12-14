@@ -44,3 +44,45 @@ describe('ścieżki i warstwy pakietu', () => {
     expect(pkts[0].hops[0].layers.ethernet.dstMac).toBe(BROADCAST_MAC);
   });
 });
+
+describe('NAT i ACL', () => {
+  it('PAT na R1 podmienia adres źródłowy tylko po stronie internetu', () => {
+    const [p] = buildStepPackets(topology, {
+      from: 'PC-BIURO-02', to: 'INTERNET', protocol: 'HTTPS', transport: 'TCP',
+      src: { ip: '10.10.20.102', port: 51034 }, dst: { ip: '198.51.100.24', port: 443 },
+    });
+    const wan = p.hops.at(-1)!;
+    expect(wan.link).toBe('WAN');
+    expect(wan.layers.ip?.src).toBe('203.0.113.10');
+    expect(p.hops.at(-2)!.layers.ip?.src).toBe('10.10.20.102');
+    expect(p.nat?.insideGlobal).toBe('203.0.113.10:51034');
+    // Na WAN: MAC R1 → MAC bramy ISP, TTL po dwóch routerach (SW-CORE, R1)
+    expect(wan.layers.ip?.ttl).toBe(126);
+  });
+
+  it('odpowiedź z internetu ma na WAN cel 203.0.113.10, a w LAN adres prywatny', () => {
+    const [p] = buildStepPackets(topology, {
+      from: 'INTERNET', to: 'PC-BIURO-02', protocol: 'HTTPS', transport: 'TCP',
+      src: { ip: '198.51.100.24', port: 443 }, dst: { ip: '10.10.20.102', port: 51034 },
+    });
+    expect(p.hops[0].layers.ip?.dst).toBe('203.0.113.10');
+    expect(p.hops[1].layers.ip?.dst).toBe('10.10.20.102');
+    expect(p.hops[1].layers.natNote).toBeDefined();
+  });
+
+  it('ACL GOSCIE-IN blokuje gościa na SW-CORE, ale wpuszcza do internetu', () => {
+    const [blocked] = buildStepPackets(topology, {
+      from: 'GOSC-LAPTOP', to: 'FS01', protocol: 'SMB', transport: 'TCP',
+      src: { ip: '10.10.40.117', port: 52211 }, dst: { ip: '10.10.10.20', port: 445 },
+    });
+    expect(blocked.blockedAt?.device).toBe('SW-CORE');
+    expect(blocked.blockedAt?.rule).toBe('20 deny ip 10.10.40.0 0.0.0.255 10.10.0.0 0.0.255.255');
+    expect(blocked.hops.at(-1)!.to).toBe('SW-CORE');
+
+    const [ok] = buildStepPackets(topology, {
+      from: 'GOSC-LAPTOP', to: 'INTERNET', protocol: 'HTTPS', transport: 'TCP',
+      src: { ip: '10.10.40.117', port: 52212 }, dst: { ip: '198.51.100.24', port: 443 },
+    });
+    expect(ok.blockedAt).toBeUndefined();
+  });
+});
