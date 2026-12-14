@@ -3,6 +3,7 @@ import { useUi } from '../../state/uiStore';
 import { ScenarioPicker } from '../scenarios/ScenarioPicker';
 import { useSim } from '../../state/simStore';
 import { useScenario } from '../../state/scenarioStore';
+import { useHelpdesk } from '../../state/helpdeskStore';
 
 /** Górny pasek: nazwa, scenariusze, ruch w tle, przełącznik języka. */
 export function TopBar() {
@@ -13,6 +14,9 @@ export function TopBar() {
   const loadOpen = useSim((s) => s.loadPanelOpen);
   const setLoadOpen = useSim((s) => s.setLoadPanelOpen);
   const closeScenario = useScenario((s) => s.close);
+  const hdActive = useHelpdesk((s) => s.active);
+  const hdEnter = useHelpdesk((s) => s.enter);
+  const hdExit = useHelpdesk((s) => s.exit);
 
   return (
     <header className="relative z-30 flex items-center justify-between gap-3 border-b border-ink-700/80 bg-ink-950/70 px-3 py-2.5 backdrop-blur md:px-5">
@@ -39,6 +43,7 @@ export function TopBar() {
           onClick={() => {
             if (!loadOpen) {
               closeScenario();
+              hdExit();
               useUi.getState().setLegendOpen(false); // legenda nie zasłania łączy
             }
             setLoadOpen(!loadOpen);
@@ -49,6 +54,23 @@ export function TopBar() {
         >
           <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><path d="M2 13.5h12M4 11V8M8 11V4M12 11V6.5" /></svg>
           <span className="hidden md:inline">{t('loadButton')}</span>
+        </button>
+        <button
+          onClick={() => {
+            if (hdActive) hdExit();
+            else {
+              setLoadOpen(false);
+              useUi.getState().select(null);
+              useUi.getState().setLegendOpen(false);
+              hdEnter();
+            }
+          }}
+          aria-pressed={hdActive}
+          title={t('helpdesk')}
+          className={`flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors ${hdActive ? 'border-emerald-400/60 bg-emerald-400/10 text-emerald-200' : 'border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/10'}`}
+        >
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9V8a5 5 0 0 1 10 0v1M3 9h2v4H3.5a.5.5 0 0 1-.5-.5zM13 9h-2v4h1.5a.5.5 0 0 0 .5-.5zM11 13c0 1-1 1.5-3 1.5" /></svg>
+          <span className="hidden md:inline">Help Desk</span>
         </button>
         <div className="flex overflow-hidden rounded-lg border border-ink-600 text-xs font-semibold">
           {(['pl', 'en'] as const).map((l) => (

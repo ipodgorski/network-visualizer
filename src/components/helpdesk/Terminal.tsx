@@ -1,0 +1,128 @@
+/**
+ * Symulowany terminal (PowerShell / Cisco IOS po ssh).
+ * Historia poleceń (↑↓), uzupełnianie Tab, szybkie podpowiedzi do kliknięcia (wygodne na telefonie).
+ */
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { activeDirectory } from '../../data/activeDirectory';
+import { topology } from '../../data/topology';
+import { deriveAd } from '../../engine/ad';
+import { deriveTopology } from '../../engine/network';
+import { completions, prompt, type Line } from '../../engine/terminal';
+import { useT } from '../../i18n/useT';
+import { activeFaults, getTicket, useHelpdesk } from '../../state/helpdeskStore';
+
+const TONE: Record<NonNullable<Line['tone']>, string> = {
+  out: 'text-slate-300',
+  err: 'text-red-400',
+  ok: 'text-emerald-300',
+  muted: 'text-slate-500',
+  warn: 'text-amber-300',
+};
+
+export function Terminal() {
+  const { t } = useT();
+  const hd = useHelpdesk();
+  const ticket = getTicket(hd.ticketId)!;
+  const [input, setInput] = useState('');
+  const [histIdx, setHistIdx] = useState<number | null>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const ctx = useMemo(() => {
+    const f = activeFaults(hd);
+    return { topo: deriveTopology(topology, f), ad: deriveAd(activeDirectory, f), host: ticket.reporter.device, user: ticket.reporter.user, session: hd.session };
+  }, [hd, ticket]);
+  const ps = prompt(ctx);
+  const suggestions = completions(ctx);
+
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
+  }, [hd.term]);
+
+  const submit = () => {
+    hd.run(input);
+    setInput('');
+    setHistIdx(null);
+  };
+
+  const onKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') submit();
+    else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (!hd.commands.length) return;
+      const n = hd.commands.length;
+      const next = e.key === 'ArrowUp' ? (histIdx === null ? n - 1 : Math.max(0, histIdx - 1)) : histIdx === null ? null : histIdx + 1 >= n ? null : histIdx + 1;
+      setHistIdx(next);
+      setInput(next === null ? '' : hd.commands[next]);
+    } else if (e.key === 'Tab') {
+      e.preventDefault();
+      const match = suggestions.find((s) => s.toLowerCase().startsWith(input.toLowerCase()) && s.length > input.length);
+      if (match) setInput(match);
+    }
+  };
+
+  return (
+    <section className="flex h-full flex-col overflow-hidden rounded-2xl border border-ink-600 bg-[#05080f]/95 shadow-2xl shadow-black/40" aria-label="Terminal">
+      <header className="flex items-center gap-3 border-b border-ink-700 bg-ink-900 px-3 py-2">
+        <span className="flex gap-1.5" aria-hidden>
+          <span className="h-2.5 w-2.5 rounded-full bg-red-400/70" />
+          <span className="h-2.5 w-2.5 rounded-full bg-amber-400/70" />
+          <span className="h-2.5 w-2.5 rounded-full bg-emerald-400/70" />
+        </span>
+        <span className="truncate font-mono text-[11px] text-slate-400">
+          {hd.session.ssh ? `ssh admin@${hd.session.ssh}` : `${ticket.reporter.device} — FIRMA\\${ticket.reporter.user}`}
+        </span>
+        <span className="ml-auto font-mono text-[11px] text-slate-500">
+          {t('commandsCount')}: {hd.commands.length}
+        </span>
+      </header>
+      <div ref={scrollRef} className="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-3 py-2 font-mono text-[12px] leading-[1.45]" onClick={() => inputRef.current?.focus()}>
+        {hd.term.map((entry, i) => (
+          <div key={i}>
+            {entry.input !== undefined && (
+              <div>
+                <span className="text-sky-400">{entry.prompt}</span> <span className="text-white">{entry.input}</span>
+              </div>
+            )}
+            {entry.lines.map((l, j) => (
+              <div key={j} className={`whitespace-pre-wrap break-words ${TONE[l.tone ?? 'out']}`}>
+                {l.text || ' '}
+              </div>
+            ))}
+          </div>
+        ))}
+        <div className="flex items-center gap-1.5">
+          <label htmlFor="term-input" className="shrink-0 text-sky-400">
+            {ps}
+          </label>
+          <input
+            id="term-input"
+            ref={inputRef}
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={onKey}
+            autoComplete="off"
+            autoCapitalize="off"
+            spellCheck={false}
+            className="min-w-0 flex-1 bg-transparent text-white caret-sky-400 outline-none focus-visible:outline-none"
+            aria-label={t('terminalInput')}
+          />
+        </div>
+      </div>
+      <div className="scrollbar-thin flex gap-1.5 overflow-x-auto border-t border-ink-700 bg-ink-900/80 px-3 py-2">
+        {suggestions.slice(0, 12).map((s) => (
+          <button
+            key={s}
+            onClick={() => {
+              setInput(s);
+              inputRef.current?.focus();
+            }}
+            className="shrink-0 rounded-md border border-ink-600 px-2 py-1 font-mono text-[11px] text-slate-400 transition-colors hover:border-accent hover:text-white"
+          >
+            {s.trim()}
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}

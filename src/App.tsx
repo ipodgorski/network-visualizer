@@ -5,6 +5,10 @@ import { SidePanel } from './components/panels/SidePanel';
 import { ScenarioPlayer } from './components/scenarios/ScenarioPlayer';
 import { LoadPanel } from './components/load/LoadPanel';
 import { useSim } from './state/simStore';
+import { HelpdeskPanel } from './components/helpdesk/HelpdeskPanel';
+import { Terminal } from './components/helpdesk/Terminal';
+import { SummaryModal } from './components/helpdesk/SummaryModal';
+import { useHelpdesk } from './state/helpdeskStore';
 import { useT } from './i18n/useT';
 import { useScenario } from './state/scenarioStore';
 import { useUi } from './state/uiStore';
@@ -14,6 +18,8 @@ export default function App() {
   const selection = useUi((s) => s.selection);
   const scenarioId = useScenario((s) => s.scenarioId);
   const loadOpen = useSim((s) => s.loadPanelOpen);
+  const hdActive = useHelpdesk((s) => s.active);
+  const diagnosing = useHelpdesk((s) => s.active && s.phase === 'diagnosing');
 
   return (
     <div className="flex h-full flex-col">
@@ -21,10 +27,12 @@ export default function App() {
       <main className="relative flex min-h-0 flex-1">
         <ScenarioPlayer />
         <LoadPanel />
-        <div className="relative min-w-0 flex-1">
+        <HelpdeskPanel />
+        <div className="flex min-w-0 flex-1 flex-col">
+        <div className="relative min-h-0 flex-1">
         <NetworkMap />
         <AnimatePresence>
-          {!selection && !scenarioId && !loadOpen && (
+          {!selection && !scenarioId && !loadOpen && !hdActive && (
             <motion.p
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
@@ -37,7 +45,14 @@ export default function App() {
           )}
         </AnimatePresence>
         </div>
+        {diagnosing && (
+          <div className="h-[48%] min-h-[220px] shrink-0 px-3 pb-3 lg:h-[46%] lg:pl-3 lg:pr-0">
+            <Terminal />
+          </div>
+        )}
+        </div>
         <SidePanel />
+        <SummaryModal />
       </main>
     </div>
   );
