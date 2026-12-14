@@ -14,6 +14,18 @@ export function fitViewBox(topo: Topology) {
 }
 export const TILE = 52;
 
+/**
+ * Topologia do narysowania w układzie pionowym: pozycje z `layout.portrait` (jeśli są).
+ * Zmienia tylko współrzędne – silnik sieciowy pracuje na identyfikatorach, więc logika się nie zmienia.
+ */
+export function orientTopology(topo: Topology, portrait: boolean): Topology {
+  if (!portrait) return topo;
+  return {
+    ...topo,
+    devices: topo.devices.map((d) => (d.layout.portrait ? { ...d, layout: { ...d.layout, ...d.layout.portrait } } : d)),
+  };
+}
+
 /** Łącze jako krzywa Béziera „pionowa” – układ warstwowy czyta się z góry na dół. */
 type Pt = { x: number; y: number };
 
@@ -57,14 +69,15 @@ export function bandwidthLabel(link: Link): string {
 }
 
 /** Prostokąt strefy VLAN obejmujący urządzenia narysowane w tej strefie. */
-export function zoneBounds(topo: Topology, vlan: Vlan) {
+/** `padTop` – miejsce na nazwę VLAN nad kafelkami (w układzie pionowym większe, bo strefy są wąskie). */
+export function zoneBounds(topo: Topology, vlan: Vlan, padTop = 62) {
   const ds = topo.devices.filter((d) => d.layout.zone === vlan.id);
   if (ds.length === 0) return null;
   const xs = ds.map((d) => d.layout.x);
   const ys = ds.map((d) => d.layout.y);
   const padX = 70;
   const x = Math.min(...xs) - padX;
-  const y = Math.min(...ys) - 62;
+  const y = Math.min(...ys) - padTop;
   return { x, y, w: Math.max(...xs) + padX - x, h: Math.max(...ys) + 78 - y };
 }
 

@@ -2,7 +2,7 @@
  * Mapa sieci w SVG. Warstwy od dołu: strefy VLAN → łącza → pakiety → urządzenia.
  * Pakiety rysuje imperatywnie PacketAnimator (anim/), żeby utrzymać 60 fps.
  */
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PacketAnimator } from '../../anim/packetAnimator';
 import { startIdleTraffic } from '../../anim/idleTraffic';
 import { buildStepPackets } from '../../engine/packetBuilder';
@@ -19,7 +19,7 @@ import { computeLoad } from '../../engine/load';
 import { reachability } from '../../engine/reachability';
 import { clientGroups, loadProfiles } from '../../data/loadProfiles';
 import { DeviceNode } from './DeviceNode';
-import { fitViewBox } from './geometry';
+import { fitViewBox, orientTopology } from './geometry';
 import { topology as baseTopology } from '../../data/topology';
 import { Legend } from './Legend';
 import { LinkPath } from './LinkPath';
@@ -58,7 +58,21 @@ export function NetworkMap() {
   const scenario = getScenario(scenarioId);
   const step = scenario?.steps[stepIndex];
 
-  const baseView = useMemo(() => fitViewBox(baseTopology), []);
+  // Wąski, wysoki kontener (telefon pionowo) → pionowy układ mapy
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const [portrait, setPortrait] = useState(false);
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => {
+      const { width, height } = e.contentRect;
+      if (width > 0 && height > 0) setPortrait(width / height < 0.8);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const viewTopo = useMemo(() => orientTopology(topo, portrait), [topo, portrait]);
+  const baseView = useMemo(() => fitViewBox(orientTopology(baseTopology, portrait)), [portrait]);
   const pz = usePanZoom(baseView);
   const pathEls = useRef(new Map<string, SVGPathElement>());
   const packetLayer = useRef<SVGGElement>(null);
@@ -162,7 +176,7 @@ export function NetworkMap() {
   const protocols = Object.keys(PROTOCOL_COLORS) as Protocol[];
 
   return (
-    <div className="map-grid relative h-full w-full overflow-hidden">
+    <div ref={wrapRef} className="map-grid relative h-full w-full overflow-hidden">
       <svg
         ref={pz.svgRef}
         viewBox={pz.viewBox}
@@ -194,14 +208,14 @@ export function NetworkMap() {
 
         <g>
           {topo.vlans.map((v) => (
-            <VlanZone key={v.id} topo={topo} vlan={v} />
+            <VlanZone key={v.id} topo={viewTopo} vlan={v} padTop={portrait ? 76 : undefined} />
           ))}
         </g>
         <g>
           {topo.links.map((l) => (
             <LinkPath
               key={l.id}
-              topo={topo}
+              topo={viewTopo}
               link={l}
               selected={(selection?.type === 'link' && selection.id === l.id) || inspected?.packet.hops[inspected.hop]?.link === l.id}
               dimmed={false}
@@ -214,10 +228,10 @@ export function NetworkMap() {
         </g>
         <g ref={packetLayer} />
         <g>
-          {topo.devices.map((d) => (
+          {viewTopo.devices.map((d) => (
             <DeviceNode
               key={d.id}
-              topo={topo}
+              topo={viewTopo}
               device={d}
               selected={selection?.type === 'device' && selection.id === d.id}
               highlighted={involved.has(d.id)}

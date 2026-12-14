@@ -3,9 +3,9 @@ import { useT } from '../../i18n/useT';
 import { zoneBounds } from './geometry';
 
 /** Kolorowa strefa w tle mapy, oznaczająca VLAN i jego podsieć. */
-export function VlanZone({ topo, vlan }: { topo: Topology; vlan: Vlan }) {
+export function VlanZone({ topo, vlan, padTop }: { topo: Topology; vlan: Vlan; padTop?: number }) {
   const { lt } = useT();
-  const b = zoneBounds(topo, vlan);
+  const b = zoneBounds(topo, vlan, padTop);
   if (!b) return null;
   return (
     <g>

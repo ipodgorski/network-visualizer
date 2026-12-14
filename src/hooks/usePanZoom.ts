@@ -53,6 +53,8 @@ export function usePanZoom(base: ViewBox) {
   );
 
   const reset = useCallback(() => setVb(base), [base]);
+  // Nowy widok bazowy (np. obrót telefonu → inny układ mapy) resetuje zoom
+  useEffect(() => setVb(base), [base]);
 
   useEffect(() => {
     const svg = svgRef.current;

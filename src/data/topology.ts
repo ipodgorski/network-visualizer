@@ -77,7 +77,7 @@ export const topology: Topology = {
           status: 'up',
         },
       ],
-      layout: { x: 700, y: 62, layer: 0 },
+      layout: { x: 700, y: 62, layer: 0, portrait: { x: 330, y: 60 } },
     },
 
     // ─────────────── Warstwa 1: router brzegowy ───────────────
@@ -111,7 +111,7 @@ export const topology: Topology = {
         { name: 'SSH', port: 22, transport: 'TCP', running: true },
         { name: 'NAT/PAT', port: 0, transport: 'TCP/UDP', running: true },
       ],
-      layout: { x: 700, y: 185, layer: 1 },
+      layout: { x: 700, y: 185, layer: 1, portrait: { x: 330, y: 185 } },
       configRefs: ['r1-nat', 'r1-routes'],
     },
 
@@ -140,7 +140,7 @@ export const topology: Topology = {
         { name: 'Vlan99', mac: CORE_SVI_MAC, mode: 'svi', accessVlan: 99, ip: { address: '10.10.99.1', prefix: 24, source: 'static' }, status: 'up' },
       ],
       services: [{ name: 'SSH', port: 22, transport: 'TCP', running: true }],
-      layout: { x: 700, y: 320, layer: 2 },
+      layout: { x: 700, y: 320, layer: 2, portrait: { x: 330, y: 320 } },
       configRefs: ['core-vlans', 'core-svi-helper', 'core-trunk', 'core-acl-guest'],
     },
 
@@ -172,7 +172,7 @@ export const topology: Topology = {
         { name: 'Global Catalog', port: 3268, transport: 'TCP', running: true },
         { name: 'RPC Endpoint Mapper', port: 135, transport: 'TCP', running: true },
       ],
-      layout: { x: 330, y: 255, layer: 3, zone: 10 },
+      layout: { x: 330, y: 255, layer: 3, zone: 10, portrait: { x: 90, y: 250 } },
       configRefs: ['dc-install', 'dc-ous-users', 'dc-dhcp', 'dc-gpo'],
       adComputer: { ou: 'OU=Domain Controllers,DC=firma,DC=local' },
     },
@@ -196,7 +196,7 @@ export const topology: Topology = {
         { name: 'SMB', port: 445, transport: 'TCP', running: true, description: { pl: 'Udziały \\\\FS01\\Biuro, \\\\FS01\\Ksiegowosc', en: 'Shares \\\\FS01\\Biuro, \\\\FS01\\Ksiegowosc' } },
         { name: 'Print Spooler (RPC)', port: 135, transport: 'TCP', running: true },
       ],
-      layout: { x: 330, y: 425, layer: 3, zone: 10 },
+      layout: { x: 330, y: 425, layer: 3, zone: 10, portrait: { x: 90, y: 400 } },
       configRefs: ['fs-shares'],
       adComputer: { ou: 'OU=Serwery,DC=firma,DC=local' },
     },
@@ -215,7 +215,7 @@ export const topology: Topology = {
         { name: 'Gi1/0/3', mac: '00:d0:58:bb:20:03', mode: 'access', accessVlan: 20, description: 'Drukarka', status: 'up' },
         { name: 'Vlan99', mac: '00:d0:58:bb:20:00', mode: 'svi', accessVlan: 99, ip: { address: '10.10.99.11', prefix: 24, gateway: '10.10.99.1', source: 'static' }, status: 'up' },
       ],
-      layout: { x: 690, y: 470, layer: 3, zone: 20 },
+      layout: { x: 690, y: 470, layer: 3, zone: 20, portrait: { x: 130, y: 560 } },
       configRefs: ['access-ports'],
     },
     {
@@ -234,7 +234,7 @@ export const topology: Topology = {
           status: 'up',
         },
       ],
-      layout: { x: 560, y: 650, layer: 4, zone: 20 },
+      layout: { x: 560, y: 650, layer: 4, zone: 20, portrait: { x: 70, y: 720 } },
       adComputer: { ou: 'OU=Komputery,DC=firma,DC=local' },
       loggedOnUser: 'jkowalska',
     },
@@ -254,7 +254,7 @@ export const topology: Topology = {
           status: 'up',
         },
       ],
-      layout: { x: 690, y: 650, layer: 4, zone: 20 },
+      layout: { x: 690, y: 650, layer: 4, zone: 20, portrait: { x: 190, y: 720 } },
       adComputer: { ou: 'OU=Komputery,DC=firma,DC=local' },
       loggedOnUser: 'pnowak',
     },
@@ -278,7 +278,7 @@ export const topology: Topology = {
         { name: 'RAW / JetDirect', port: 9100, transport: 'TCP', running: true },
         { name: 'IPP', port: 631, transport: 'TCP', running: true },
       ],
-      layout: { x: 820, y: 650, layer: 4, zone: 20 },
+      layout: { x: 820, y: 650, layer: 4, zone: 20, portrait: { x: 130, y: 870 } },
     },
 
     // ─────────────── VLAN 30 – księgowość ───────────────
@@ -293,7 +293,7 @@ export const topology: Topology = {
         { name: 'Gi1/0/1', mac: '00:d0:58:bb:30:01', mode: 'access', accessVlan: 30, description: 'PC-KSIEG-01', status: 'up' },
         { name: 'Vlan99', mac: '00:d0:58:bb:30:00', mode: 'svi', accessVlan: 99, ip: { address: '10.10.99.12', prefix: 24, gateway: '10.10.99.1', source: 'static' }, status: 'up' },
       ],
-      layout: { x: 1010, y: 470, layer: 3, zone: 30 },
+      layout: { x: 1010, y: 470, layer: 3, zone: 30, portrait: { x: 360, y: 560 } },
       configRefs: ['access-ports'],
     },
     {
@@ -312,7 +312,7 @@ export const topology: Topology = {
           status: 'up',
         },
       ],
-      layout: { x: 1010, y: 650, layer: 4, zone: 30 },
+      layout: { x: 1010, y: 650, layer: 4, zone: 30, portrait: { x: 360, y: 720 } },
       adComputer: { ou: 'OU=Komputery,DC=firma,DC=local' },
       loggedOnUser: 'awisniewska',
     },
@@ -329,7 +329,7 @@ export const topology: Topology = {
         { name: 'Gi0', mac: '00:3a:7d:40:00:01', mode: 'access', accessVlan: 40, description: 'Uplink do SW-CORE', status: 'up' },
         { name: 'Dot11Radio0', mac: '00:3a:7d:40:00:02', mode: 'access', accessVlan: 40, description: 'SSID Firma-Goscie (WPA2-PSK)', status: 'up' },
       ],
-      layout: { x: 1260, y: 470, layer: 3, zone: 40 },
+      layout: { x: 1260, y: 470, layer: 3, zone: 40, portrait: { x: 545, y: 560 } },
     },
     {
       id: 'GOSC-LAPTOP',
@@ -347,7 +347,7 @@ export const topology: Topology = {
           status: 'up',
         },
       ],
-      layout: { x: 1260, y: 650, layer: 4, zone: 40 },
+      layout: { x: 1260, y: 650, layer: 4, zone: 40, portrait: { x: 545, y: 720 } },
     },
   ],
 

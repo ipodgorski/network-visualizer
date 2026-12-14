@@ -99,7 +99,14 @@ export interface Device {
    * 0 Internet → 1 router → 2 core → 3 dystrybucja/serwery → 4 hosty.
    * `zone` – strefa VLAN, w której rysujemy urządzenie (np. przełącznik dostępowy biura).
    */
-  layout: { x: number; y: number; layer: 0 | 1 | 2 | 3 | 4; zone?: VlanId };
+  layout: {
+    x: number;
+    y: number;
+    layer: 0 | 1 | 2 | 3 | 4;
+    zone?: VlanId;
+    /** Pozycja w układzie pionowym (telefon w orientacji portretowej). */
+    portrait?: { x: number; y: number };
+  };
   /** Klucze do fragmentów konfiguracji z data/configs.ts. */
   configRefs?: string[];
   adComputer?: { ou: string };
