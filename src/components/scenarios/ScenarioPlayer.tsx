@@ -7,14 +7,17 @@ import { useT } from '../../i18n/useT';
 import { getScenario, useScenario } from '../../state/scenarioStore';
 import { PROTOCOL_COLORS, PROTOCOL_LABELS } from '../../styles/theme';
 import type { Endpoint } from '../../types';
+import { useUi } from '../../state/uiStore';
+import { NatTable } from './NatTable';
 
-const SPEEDS = [0.5, 1, 1.5, 2];
+const SPEEDS = [0.5, 1, 2];
 const fmt = (e: Endpoint) => (e.port !== undefined ? `${e.ip}:${e.port}` : e.ip);
 
 export function ScenarioPlayer() {
   const { t, lt } = useT();
   const s = useScenario();
   const scenario = getScenario(s.scenarioId);
+  const inspect = useUi((u) => u.inspect);
 
   return (
     <AnimatePresence>
@@ -25,7 +28,7 @@ export function ScenarioPlayer() {
           animate={{ y: 0, opacity: 1 }}
           exit={{ y: 40, opacity: 0 }}
           transition={{ type: 'spring', stiffness: 360, damping: 32 }}
-          className="absolute inset-x-3 bottom-3 z-20 mx-auto max-w-[680px] rounded-2xl border border-ink-600 bg-ink-900/92 shadow-2xl shadow-black/40 backdrop-blur-md lg:static lg:m-3 lg:mr-0 lg:w-[380px] lg:max-w-none lg:shrink-0 lg:self-start"
+          className="absolute inset-x-3 bottom-3 z-20 mx-auto max-w-[680px] rounded-2xl border border-ink-600 bg-ink-900/92 shadow-2xl shadow-black/40 backdrop-blur-md lg:static lg:m-3 lg:mr-0 lg:w-[360px] lg:max-w-none lg:shrink-0 lg:self-start"
           aria-live="polite"
         >
           {renderInner()}
@@ -91,6 +94,7 @@ export function ScenarioPlayer() {
                 <span className="font-semibold text-slate-300">{t('simplification')}:</span> {lt(step.simplification)}
               </p>
             )}
+            <NatTable scenario={sc} upTo={s.stepDone ? s.stepIndex : s.stepIndex - 1} />
           </motion.div>
         </AnimatePresence>
 
@@ -116,8 +120,19 @@ export function ScenarioPlayer() {
               <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M10.4 3H12v10h-1.6zM3 3.5v9L9.5 8z" /></svg>
             </button>
           </div>
-          <label className="flex items-center gap-2 text-xs text-slate-400">
-            {t('speed')}
+          <button
+            className="whitespace-nowrap rounded-lg border border-ink-600 px-2.5 py-1.5 text-xs text-slate-300 transition-colors hover:border-accent hover:text-white disabled:opacity-40"
+            disabled={!s.currentPacket}
+            onClick={() => {
+              if (!s.currentPacket) return;
+              if (s.playing) s.pause();
+              inspect(s.currentPacket, s.currentPacket.blockedAt ? s.currentPacket.hops.length - 1 : 0);
+            }}
+          >
+            {t('inspectPacket')}
+          </button>
+          <label className="flex items-center gap-2 text-xs text-slate-400" title={t('speed')}>
+            <span className="sr-only">{t('speed')}</span>
             <div className="flex overflow-hidden rounded-lg border border-ink-600">
               {SPEEDS.map((v) => (
                 <button key={v} onClick={() => s.setSpeed(v)} className={`px-2 py-1 font-mono text-[11px] transition-colors ${s.speed === v ? 'bg-ink-600 text-white' : 'text-slate-400 hover:text-white'}`}>

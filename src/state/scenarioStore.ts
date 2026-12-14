@@ -7,7 +7,7 @@
  */
 import { create } from 'zustand';
 import { scenarios } from '../data/scenarios';
-import type { Scenario } from '../types';
+import type { Packet, Scenario } from '../types';
 
 interface ScenarioState {
   scenarioId: string | null;
@@ -17,6 +17,9 @@ interface ScenarioState {
   frozen: boolean;
   speed: number;
   runToken: number;
+  /** Główny pakiet bieżącego kroku – do przycisku „Zbadaj pakiet”. */
+  currentPacket: Packet | null;
+  setCurrentPacket: (p: Packet | null) => void;
   open: (id: string) => void;
   close: () => void;
   play: () => void;
@@ -39,6 +42,8 @@ export const useScenario = create<ScenarioState>((set, get) => ({
   frozen: false,
   speed: 1,
   runToken: 0,
+  currentPacket: null,
+  setCurrentPacket: (currentPacket) => set({ currentPacket }),
   open: (id) => set((s) => ({ scenarioId: id, stepIndex: 0, stepDone: false, playing: true, frozen: false, runToken: s.runToken + 1 })),
   close: () => set({ scenarioId: null, playing: false, frozen: false, stepIndex: 0, stepDone: false }),
   play: () => {

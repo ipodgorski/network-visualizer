@@ -1,6 +1,6 @@
 /** Stan interfejsu: język, zaznaczony element mapy, widoczność paneli. */
 import { create } from 'zustand';
-import type { DeviceId, Lang, LinkId } from '../types';
+import type { DeviceId, Lang, LinkId, Packet } from '../types';
 
 export type Selection = { type: 'device'; id: DeviceId } | { type: 'link'; id: LinkId } | null;
 
@@ -9,6 +9,11 @@ interface UiState {
   selection: Selection;
   idleTraffic: boolean;
   legendOpen: boolean;
+  /** Pakiet otwarty w inspektorze („mini Wireshark”) i wybrany skok. */
+  inspected: { packet: Packet; hop: number } | null;
+  inspect: (packet: Packet, hop: number) => void;
+  setInspectedHop: (hop: number) => void;
+  closeInspector: () => void;
   setLang: (l: Lang) => void;
   select: (s: Selection) => void;
   toggleIdle: () => void;
@@ -27,7 +32,11 @@ export const useUi = create<UiState>((set) => ({
     document.documentElement.lang = lang;
     set({ lang });
   },
-  select: (selection) => set({ selection }),
+  select: (selection) => set({ selection, inspected: null }),
+  inspected: null,
+  inspect: (packet, hop) => set({ inspected: { packet, hop } }),
+  setInspectedHop: (hop) => set((s) => (s.inspected ? { inspected: { ...s.inspected, hop } } : {})),
+  closeInspector: () => set({ inspected: null }),
   toggleIdle: () => set((s) => ({ idleTraffic: !s.idleTraffic })),
   setLegendOpen: (legendOpen) => set({ legendOpen }),
 }));

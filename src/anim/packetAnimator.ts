@@ -35,8 +35,12 @@ interface Running {
 
 export class PacketAnimator {
   private layer: SVGGElement;
+  /** Warstwa nad urządzeniami – na znaczniki blokady, żeby nie chowały się pod kafelkami. */
+  private fxLayer: SVGGElement;
   private geometry: (link: LinkId) => LinkGeometry | undefined;
   private running: Running[] = [];
+  /** Znaczniki blokady ACL – zostają na mapie do końca kroku. */
+  private effects: { el: SVGGElement; variant: SpawnOptions['variant'] }[] = [];
   private raf = 0;
   private last = 0;
   private paused = false;
@@ -46,8 +50,9 @@ export class PacketAnimator {
   onDeviceTouch?: (device: DeviceId, color: string) => void;
   onPacketClick?: (packet: Packet, hopIndex: number) => void;
 
-  constructor(layer: SVGGElement, geometry: (link: LinkId) => LinkGeometry | undefined) {
+  constructor(layer: SVGGElement, geometry: (link: LinkId) => LinkGeometry | undefined, fxLayer?: SVGGElement) {
     this.layer = layer;
+    this.fxLayer = fxLayer ?? layer;
     this.geometry = geometry;
   }
 
@@ -81,6 +86,36 @@ export class PacketAnimator {
       if (remove) r.el.remove();
       return !remove;
     });
+    this.effects = this.effects.filter((e) => {
+      const remove = !filter || filter(e.variant);
+      if (remove) e.el.remove();
+      return !remove;
+    });
+  }
+
+  /** Czerwony znacznik „X” w miejscu, gdzie ACL odrzuciła pakiet. */
+  private showBlock(x: number, y: number, variant: SpawnOptions['variant']) {
+    const g = document.createElementNS(SVG_NS, 'g');
+    g.setAttribute('transform', `translate(${x} ${y})`);
+    g.setAttribute('pointer-events', 'none');
+    const ring = document.createElementNS(SVG_NS, 'circle');
+    ring.setAttribute('r', '30');
+    ring.setAttribute('fill', 'rgba(239,68,68,0.12)');
+    ring.setAttribute('stroke', '#ef4444');
+    ring.setAttribute('stroke-width', '2.5');
+    const x1 = document.createElementNS(SVG_NS, 'path');
+    x1.setAttribute('d', 'M -11 -11 L 11 11 M 11 -11 L -11 11');
+    x1.setAttribute('stroke', '#ef4444');
+    x1.setAttribute('stroke-width', '4');
+    x1.setAttribute('stroke-linecap', 'round');
+    g.append(ring, x1);
+    this.fxLayer.appendChild(g);
+    if (!this.reduced) {
+      // Krótki „wybuch”: pierścień rośnie i wraca, cały znacznik lekko pulsuje
+      ring.animate([{ r: '6', opacity: 1 }, { r: '40', opacity: 0.6 }, { r: '30', opacity: 1 }] as Keyframe[], { duration: 650, easing: 'ease-out' });
+      x1.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 250, delay: 150, fill: 'backwards' });
+    }
+    this.effects.push({ el: g, variant });
   }
 
   spawn(packet: Packet, opts: SpawnOptions = {}) {
@@ -166,6 +201,15 @@ export class PacketAnimator {
     }
 
     for (const run of done) {
+      if (run.packet.blockedAt) {
+        const last = run.packet.hops[run.packet.hops.length - 1];
+        const geo = this.geometry(last.link);
+        if (geo) {
+          const len = geo.path.getTotalLength();
+          const pt = geo.path.getPointAtLength(geo.start === last.from ? len : 0);
+          this.showBlock(pt.x, pt.y, run.opts.variant);
+        }
+      }
       run.el.remove();
       this.running.splice(this.running.indexOf(run), 1);
       run.opts.onArrive?.();

@@ -32,6 +32,7 @@ export function NetworkMap() {
   const selection = useUi((s) => s.selection);
   const select = useUi((s) => s.select);
   const idleTraffic = useUi((s) => s.idleTraffic);
+  const inspected = useUi((s) => s.inspected);
   const reduced = useReducedMotion();
 
   const { scenarioId, stepIndex, stepDone, playing, frozen, speed, runToken, markStepDone, advance } = useScenario();
@@ -42,6 +43,7 @@ export function NetworkMap() {
   const pz = usePanZoom(baseView);
   const pathEls = useRef(new Map<string, SVGPathElement>());
   const packetLayer = useRef<SVGGElement>(null);
+  const fxLayer = useRef<SVGGElement>(null);
   const animator = useRef<PacketAnimator | null>(null);
 
   const registerPath = useCallback((id: string, el: SVGPathElement | null) => {
@@ -55,7 +57,7 @@ export function NetworkMap() {
       const path = pathEls.current.get(linkId);
       const link = topoRef.current.links.find((l) => l.id === linkId);
       return path && link ? { path, start: link.a.device } : undefined;
-    });
+    }, fxLayer.current!);
     a.onDeviceTouch = (deviceId, color) => {
       const el = document.querySelector<SVGRectElement>(`[data-pulse="${CSS.escape(deviceId)}"]`);
       el?.setAttribute('stroke', color);
@@ -66,6 +68,12 @@ export function NetworkMap() {
         ],
         { duration: 650, easing: 'ease-out' },
       );
+    };
+    // Klik w pakiet: zatrzymaj wszystko i otwórz inspektor
+    a.onPacketClick = (packet, hop) => {
+      const sc = useScenario.getState();
+      if (sc.playing) sc.pause();
+      useUi.getState().inspect(packet, hop);
     };
     animator.current = a;
     return () => a.destroy();
@@ -91,6 +99,7 @@ export function NetworkMap() {
     if (!a || !step) return;
     a.clear((v) => v !== 'idle');
     const packets = buildStepPackets(topoRef.current, step);
+    useScenario.getState().setCurrentPacket(packets[0] ?? null);
     if (packets.length === 0) {
       markStepDone();
       return;
@@ -113,9 +122,9 @@ export function NetworkMap() {
   useEffect(() => {
     const a = animator.current;
     if (!a) return;
-    if (frozen) a.pause();
+    if (frozen || inspected) a.pause();
     else a.resume();
-  }, [frozen]);
+  }, [frozen, inspected]);
 
   // --- automatyczne przejście do kolejnego kroku ---
   useEffect(() => {
@@ -169,7 +178,7 @@ export function NetworkMap() {
               key={l.id}
               topo={topo}
               link={l}
-              selected={selection?.type === 'link' && selection.id === l.id}
+              selected={(selection?.type === 'link' && selection.id === l.id) || inspected?.packet.hops[inspected.hop]?.link === l.id}
               dimmed={false}
               registerPath={registerPath}
               onSelect={(id) => select({ type: 'link', id })}
@@ -190,6 +199,7 @@ export function NetworkMap() {
             />
           ))}
         </g>
+        <g ref={fxLayer} />
       </svg>
       <Legend />
       <ZoomControls onIn={pz.zoomIn} onOut={pz.zoomOut} onReset={pz.reset} />
