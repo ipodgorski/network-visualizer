@@ -14,6 +14,7 @@ import { useUi } from '../../state/uiStore';
 import { PROTOCOL_COLORS } from '../../styles/theme';
 import type { Protocol } from '../../types';
 import { useSim } from '../../state/simStore';
+import { getTicket, useHelpdesk } from '../../state/helpdeskStore';
 import { computeLoad } from '../../engine/load';
 import { reachability } from '../../engine/reachability';
 import { clientGroups, loadProfiles } from '../../data/loadProfiles';
@@ -102,7 +103,12 @@ export function NetworkMap() {
   useEffect(() => {
     const a = animator.current;
     if (!a || !idleTraffic || reduced || scenarioId) return;
-    const stop = startIdleTraffic(a, () => topoRef.current, idleInterval);
+    // W trybie Help Desk komputer zgłaszającego nie generuje ruchu w tle (nie podpowiadamy, co działa)
+    const stop = startIdleTraffic(a, () => topoRef.current, idleInterval, () => {
+      const hd = useHelpdesk.getState();
+      const t = hd.phase === 'diagnosing' ? getTicket(hd.ticketId) : undefined;
+      return t ? [t.reporter.device] : [];
+    });
     return () => stop();
   }, [idleTraffic, reduced, scenarioId, idleInterval]);
 

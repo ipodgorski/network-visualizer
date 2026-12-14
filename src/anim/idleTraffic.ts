@@ -43,10 +43,12 @@ function pick<T extends { weight: number }>(items: T[]): T {
 
 const ephemeral = () => 49152 + Math.floor(Math.random() * 16383);
 
-export function startIdleTraffic(animator: PacketAnimator, getTopo: () => Topology, intervalMs = 520): () => void {
+export function startIdleTraffic(animator: PacketAnimator, getTopo: () => Topology, intervalMs = 520, getExcluded: () => string[] = () => []): () => void {
   const spawnOne = () => {
     const topo = getTopo();
-    const clientId = CLIENTS[Math.floor(Math.random() * CLIENTS.length)];
+    const pool = CLIENTS.filter((c) => !getExcluded().includes(c));
+    if (pool.length === 0) return;
+    const clientId = pool[Math.floor(Math.random() * pool.length)];
     const client = getDevice(topo, clientId);
     const clientIp = primaryIface(client).ip;
     if (!clientIp || clientIp.source === 'apipa') return;

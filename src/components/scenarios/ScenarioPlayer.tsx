@@ -9,6 +9,7 @@ import { PROTOCOL_COLORS, PROTOCOL_LABELS } from '../../styles/theme';
 import type { Endpoint } from '../../types';
 import { useUi } from '../../state/uiStore';
 import { NatTable } from './NatTable';
+import { useHelpdesk } from '../../state/helpdeskStore';
 
 const SPEEDS = [0.5, 1, 2];
 const fmt = (e: Endpoint) => (e.port !== undefined ? `${e.ip}:${e.port}` : e.ip);
@@ -18,6 +19,8 @@ export function ScenarioPlayer() {
   const s = useScenario();
   const scenario = getScenario(s.scenarioId);
   const inspect = useUi((u) => u.inspect);
+  const verifying = useHelpdesk((h) => h.active && h.phase === 'verifying');
+  const finishVerification = useHelpdesk((h) => h.finishVerification);
 
   return (
     <AnimatePresence>
@@ -54,10 +57,19 @@ export function ScenarioPlayer() {
               {atEnd && <span className="ml-2 text-emerald-400">· {t('scenarioDone')}</span>}
             </p>
           </div>
-          <button className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-400 hover:bg-ink-700 hover:text-white" onClick={s.close} aria-label={t('close')}>
+          <button className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-400 hover:bg-ink-700 hover:text-white" onClick={verifying ? finishVerification : s.close} aria-label={t('close')}>
             <svg width="14" height="14" viewBox="0 0 14 14" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M3 3l8 8M11 3l-8 8" /></svg>
           </button>
         </div>
+
+        {verifying && (
+          <div className="mb-3 flex items-center justify-between gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200">
+            <span>{t('verifyingNote')}</span>
+            <button className={`shrink-0 rounded-md px-2 py-1 font-semibold ${atEnd ? 'bg-emerald-400 text-ink-950' : 'border border-emerald-500/50'}`} onClick={finishVerification}>
+              {t('showSummary')}
+            </button>
+          </div>
+        )}
 
         {/* Pasek postępu – segmenty klikalne */}
         <div className="mb-3 flex gap-1">

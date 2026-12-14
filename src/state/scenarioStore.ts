@@ -19,6 +19,7 @@ interface ScenarioState {
   runToken: number;
   /** Główny pakiet bieżącego kroku – do przycisku „Zbadaj pakiet”. */
   currentPacket: Packet | null;
+  setInlineScenario: (s: Scenario | null) => void;
   setCurrentPacket: (p: Packet | null) => void;
   open: (id: string) => void;
   close: () => void;
@@ -32,7 +33,11 @@ interface ScenarioState {
   setSpeed: (s: number) => void;
 }
 
-export const getScenario = (id: string | null): Scenario | undefined => scenarios.find((s) => s.id === id);
+/** Scenariusz „w miejscu” (np. weryfikacja po naprawie zgłoszenia) – nie ma go na liście w data/scenarios.ts. */
+let inline: Scenario | null = null;
+
+export const getScenario = (id: string | null): Scenario | undefined =>
+  scenarios.find((s) => s.id === id) ?? (inline && inline.id === id ? inline : undefined);
 
 export const useScenario = create<ScenarioState>((set, get) => ({
   scenarioId: null,
@@ -43,6 +48,9 @@ export const useScenario = create<ScenarioState>((set, get) => ({
   speed: 1,
   runToken: 0,
   currentPacket: null,
+  setInlineScenario: (s) => {
+    inline = s;
+  },
   setCurrentPacket: (currentPacket) => set({ currentPacket }),
   open: (id) => set((s) => ({ scenarioId: id, stepIndex: 0, stepDone: false, playing: true, frozen: false, runToken: s.runToken + 1 })),
   close: () => set({ scenarioId: null, playing: false, frozen: false, stepIndex: 0, stepDone: false }),
