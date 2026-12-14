@@ -6,7 +6,7 @@
  *  Zasady:
  *   • każde łącze wskazuje urządzenie i NAZWĘ interfejsu po obu stronach,
  *   • VLAN łącza silnik wylicza z portów access (trunk przenosi VLAN segmentu),
- *   • `layout` to współrzędne w viewBox 1400×820 (mapa skaluje się sama),
+ *   • `layout` to współrzędne w viewBox 1400×820 (mapa skaluje się sama); serwery stoją z boku rdzenia,
  *   • publiczne adresy pochodzą z puli dokumentacyjnej RFC 5737 (203.0.113.0/24).
  */
 import type { Topology } from '../types';
@@ -172,7 +172,7 @@ export const topology: Topology = {
         { name: 'Global Catalog', port: 3268, transport: 'TCP', running: true },
         { name: 'RPC Endpoint Mapper', port: 135, transport: 'TCP', running: true },
       ],
-      layout: { x: 175, y: 560, layer: 3, zone: 10 },
+      layout: { x: 330, y: 255, layer: 3, zone: 10 },
       configRefs: ['dc-install', 'dc-ous-users', 'dc-dhcp', 'dc-gpo'],
       adComputer: { ou: 'OU=Domain Controllers,DC=firma,DC=local' },
     },
@@ -196,7 +196,7 @@ export const topology: Topology = {
         { name: 'SMB', port: 445, transport: 'TCP', running: true, description: { pl: 'Udziały \\\\FS01\\Biuro, \\\\FS01\\Ksiegowosc', en: 'Shares \\\\FS01\\Biuro, \\\\FS01\\Ksiegowosc' } },
         { name: 'Print Spooler (RPC)', port: 135, transport: 'TCP', running: true },
       ],
-      layout: { x: 365, y: 560, layer: 3, zone: 10 },
+      layout: { x: 330, y: 425, layer: 3, zone: 10 },
       configRefs: ['fs-shares'],
       adComputer: { ou: 'OU=Serwery,DC=firma,DC=local' },
     },

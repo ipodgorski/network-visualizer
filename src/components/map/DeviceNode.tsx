@@ -1,0 +1,64 @@
+import { memo } from 'react';
+import type { Device, Topology } from '../../types';
+import { DeviceIcon } from '../icons/DeviceIcon';
+import { DEVICE_ACCENT } from '../../styles/theme';
+import { deviceSublabel, TILE } from './geometry';
+
+interface Props {
+  topo: Topology;
+  device: Device;
+  selected: boolean;
+  highlighted: boolean;
+  dimmed: boolean;
+  onSelect: (id: string) => void;
+}
+
+const TONE = { normal: '#94a3b8', warn: '#fbbf24', error: '#f87171' };
+
+/** Urządzenie na mapie: kafelek z ikoną, nazwa hosta i najważniejszy adres. */
+export const DeviceNode = memo(function DeviceNode({ topo, device, selected, highlighted, dimmed, onSelect }: Props) {
+  const { x, y } = device.layout;
+  const accent = DEVICE_ACCENT[device.kind];
+  const sub = deviceSublabel(topo, device);
+  const down = device.interfaces.every((i) => i.status === 'down');
+  const half = TILE / 2;
+
+  return (
+    <g
+      transform={`translate(${x} ${y})`}
+      data-device-id={device.id}
+      role="button"
+      tabIndex={0}
+      aria-label={`${device.hostname}: ${sub.text}`}
+      style={{ cursor: 'pointer', opacity: dimmed ? 0.4 : 1, transition: 'opacity 300ms' }}
+      onClick={(e) => {
+        e.stopPropagation();
+        onSelect(device.id);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onSelect(device.id);
+        }
+      }}
+    >
+      {/* Pierścień „pulsu” – animowany przez animator, gdy dociera pakiet */}
+      <rect data-pulse={device.id} x={-half} y={-half} width={TILE} height={TILE} rx={14} fill="none" stroke={accent} strokeWidth={2} opacity={0} style={{ transformBox: 'fill-box', transformOrigin: 'center' }} />
+      {(selected || highlighted) && (
+        <rect x={-half - 6} y={-half - 6} width={TILE + 12} height={TILE + 12} rx={18} fill="none" stroke={selected ? '#38bdf8' : '#fbbf24'} strokeWidth={2} strokeOpacity={0.9}>
+          {highlighted && !selected && <animate attributeName="stroke-opacity" values="0.9;0.35;0.9" dur="1.6s" repeatCount="indefinite" />}
+        </rect>
+      )}
+      <rect x={-half} y={-half} width={TILE} height={TILE} rx={14} fill="url(#tile-bg)" stroke={down ? '#ef4444' : accent} strokeOpacity={down ? 0.9 : 0.55} strokeWidth={1.4} />
+      <g color={down ? '#64748b' : accent}>
+        <DeviceIcon kind={device.kind} size={30} x={-15} y={-15} />
+      </g>
+      <text y={half + 18} textAnchor="middle" fontSize={13} fontWeight={600} fill="#e2e8f0" stroke="#060a13" strokeWidth={4} strokeLinejoin="round" paintOrder="stroke">
+        {device.hostname}
+      </text>
+      <text y={half + 33} textAnchor="middle" fontSize={11} fill={TONE[sub.tone]} stroke="#060a13" strokeWidth={4} strokeLinejoin="round" paintOrder="stroke" fontFamily="var(--font-mono)">
+        {sub.text}
+      </text>
+    </g>
+  );
+});
