@@ -324,3 +324,38 @@ export interface LoadProfile {
   /** Co zrobić, gdy ten rodzaj ruchu zapcha łącze. */
   recommendation: LocalizedText;
 }
+
+// ---------- Help Desk ----------
+export interface FixOption {
+  id: string;
+  label: LocalizedText;
+  /** Polecenie / czynność, którą technik by wykonał (pokazywane przy opcji). */
+  command?: string;
+  /** Wyjaśnienie, gdy ta opcja jest błędna (może zależeć od wariantu awarii). */
+  feedback: LocalizedText;
+  feedbackByVariant?: Record<string, LocalizedText>;
+}
+
+/** Wariant awarii – to samo zgłoszenie może mieć różne przyczyny (losowane przy starcie). */
+export interface TicketVariant {
+  id: string;
+  faults: Fault[];
+  correctFix: string;
+  rootCause: LocalizedText;
+  /** Idealna ścieżka diagnozy – pokazywana w podsumowaniu. */
+  idealPath: string[];
+}
+
+export interface Ticket {
+  id: string;
+  priority: 'low' | 'medium' | 'high';
+  reporter: { user: string; device: DeviceId };
+  subject: LocalizedText;
+  body: LocalizedText;
+  variants: TicketVariant[];
+  /** Podpowiedzi odsłaniane stopniowo (każda kosztuje punkty). */
+  hints: LocalizedText[];
+  fixes: FixOption[];
+  /** Scenariusz odtwarzany po naprawie: id istniejącego albo krótki scenariusz w miejscu. */
+  verify: string | Scenario;
+}

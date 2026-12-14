@@ -1,0 +1,47 @@
+import type { ActiveDirectory, DeviceId, Topology } from '../../types';
+
+export type Tone = 'out' | 'err' | 'ok' | 'muted' | 'warn';
+export interface Line {
+  text: string;
+  tone?: Tone;
+}
+
+export interface TermSession {
+  /** Aktywna sesja SSH na urządzeniu sieciowym (prompt „SW-BIURO#”). */
+  ssh?: DeviceId;
+  /** Dyski zmapowane ręcznie w tej sesji (net use). */
+  mapped: Record<string, string>;
+}
+
+export interface TermCtx {
+  topo: Topology;
+  ad: ActiveDirectory;
+  /** Komputer zgłaszającego – na nim działa terminal. */
+  host: DeviceId;
+  /** Użytkownik zgłaszający (sAMAccountName). */
+  user: string;
+  session: TermSession;
+}
+
+export interface TermEffects {
+  ssh?: DeviceId | null;
+  map?: { drive: string; unc: string };
+  release?: true;
+  renewed?: true;
+  clear?: true;
+}
+
+export interface TermResult {
+  lines: Line[];
+  effects?: TermEffects;
+}
+
+export interface Command {
+  /** Nazwy (małymi literami), np. ['ipconfig']. */
+  names: string[];
+  /** Krótki opis do `help` i podpowiedzi. */
+  usage: string;
+  /** Gdzie działa: Windows (PC) czy IOS (po ssh). */
+  scope: 'windows' | 'ios';
+  run: (args: string[], ctx: TermCtx) => TermResult;
+}
