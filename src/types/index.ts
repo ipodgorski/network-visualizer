@@ -1,0 +1,285 @@
+/**
+ * Typy domenowe aplikacji.
+ * Dane (src/data) opisują sieć, a silnik (src/engine) liczy z nich ścieżki, warstwy pakietów itd.
+ * Komponenty Reacta tylko wyświetlają wynik – nie zawierają wiedzy o konkretnej topologii.
+ */
+
+// ---------- wspólne ----------
+export type Lang = 'pl' | 'en';
+export type LocalizedText = { pl: string; en: string };
+export type DeviceId = string;
+export type LinkId = string;
+export type VlanId = number;
+
+export type Protocol =
+  | 'DHCP'
+  | 'DNS'
+  | 'KERBEROS'
+  | 'LDAP'
+  | 'SMB'
+  | 'HTTPS'
+  | 'ICMP'
+  | 'ARP'
+  | 'OTHER';
+
+// ---------- topologia ----------
+export type DeviceKind =
+  | 'internet'
+  | 'router'
+  | 'l3switch'
+  | 'switch'
+  | 'server'
+  | 'pc'
+  | 'laptop'
+  | 'printer'
+  | 'ap';
+
+export interface Vlan {
+  id: VlanId;
+  name: LocalizedText;
+  /** Podsieć w notacji CIDR, np. '10.10.10.0/24'. */
+  subnet: string;
+  /** Adres SVI na przełączniku L3 – brama domyślna hostów. */
+  gateway: string;
+  /** Kolor strefy na mapie. */
+  color: string;
+  dhcpScope?: { from: string; to: string; dns: string[]; leaseHours: number };
+  /** VLAN odizolowany ACL-em od reszty sieci (Goście). */
+  isolated?: boolean;
+}
+
+export interface IpConfig {
+  address: string;
+  prefix: number;
+  gateway?: string;
+  dns?: string[];
+  source: 'static' | 'dhcp' | 'apipa';
+}
+
+export type InterfaceMode = 'access' | 'trunk' | 'routed' | 'svi' | 'host' | 'wan';
+export type InterfaceStatus = 'up' | 'down' | 'err-disabled' | 'admin-down';
+
+export interface NetInterface {
+  name: string;
+  mac: string;
+  mode: InterfaceMode;
+  description?: string;
+  accessVlan?: VlanId;
+  allowedVlans?: VlanId[];
+  nativeVlan?: VlanId;
+  ip?: IpConfig;
+  status: InterfaceStatus;
+  nat?: 'inside' | 'outside';
+  /** ip helper-address – przekazywanie broadcastów DHCP do serwera w innej podsieci. */
+  helperAddress?: string;
+  aclIn?: string;
+  aclOut?: string;
+}
+
+export interface Service {
+  name: string;
+  port: number;
+  transport: 'TCP' | 'UDP' | 'TCP/UDP';
+  description?: LocalizedText;
+  running: boolean;
+}
+
+export interface Device {
+  id: DeviceId;
+  hostname: string;
+  kind: DeviceKind;
+  role: LocalizedText;
+  os?: string;
+  /** VLAN hosta (dla urządzeń końcowych i serwerów). */
+  vlan?: VlanId;
+  interfaces: NetInterface[];
+  services?: Service[];
+  /**
+   * Pozycja na mapie (współrzędne w viewBox 1400×820) i warstwa logiczna:
+   * 0 Internet → 1 router → 2 core → 3 dystrybucja/serwery → 4 hosty.
+   * `zone` – strefa VLAN, w której rysujemy urządzenie (np. przełącznik dostępowy biura).
+   */
+  layout: { x: number; y: number; layer: 0 | 1 | 2 | 3 | 4; zone?: VlanId };
+  /** Klucze do fragmentów konfiguracji z data/configs.ts. */
+  configRefs?: string[];
+  adComputer?: { ou: string };
+  loggedOnUser?: string;
+}
+
+export interface LinkEnd {
+  device: DeviceId;
+  iface: string;
+}
+
+export interface Link {
+  id: LinkId;
+  a: LinkEnd;
+  b: LinkEnd;
+  /** Przepustowość w Mb/s; dla łącza asymetrycznego (WAN) – osobno pobieranie i wysyłanie. */
+  bandwidthMbps: number | { down: number; up: number };
+  medium: 'copper' | 'fiber' | 'wifi' | 'wan';
+  status: 'up' | 'down';
+}
+
+export interface AclRule {
+  seq: number;
+  action: 'permit' | 'deny';
+  protocol: 'ip' | 'tcp' | 'udp' | 'icmp';
+  src: string;
+  dst: string;
+  dstPort?: number;
+  remark?: LocalizedText;
+}
+
+export interface Acl {
+  name: string;
+  /** Na końcu każdej ACL jest niejawne „deny any” – dopisuje je silnik (engine/acl.ts). */
+  rules: AclRule[];
+}
+
+export interface StaticRoute {
+  device: DeviceId;
+  prefix: string;
+  nextHop: string;
+}
+
+export interface Topology {
+  domain: string;
+  publicIp: string;
+  vlans: Vlan[];
+  devices: Device[];
+  links: Link[];
+  acls: Acl[];
+  routes: StaticRoute[];
+}
+
+// ---------- Active Directory ----------
+export interface AdUser {
+  sam: string;
+  displayName: string;
+  ou: string;
+  groups: string[];
+  enabled: boolean;
+  lockedOut: boolean;
+  badPwdCount: number;
+}
+
+export interface Gpo {
+  name: string;
+  linkedTo: string[];
+  settings: LocalizedText[];
+}
+
+export interface Share {
+  unc: string;
+  server: DeviceId;
+  driveLetter?: string;
+  ntfs: { principal: string; rights: 'Read' | 'Modify' | 'FullControl' }[];
+}
+
+export interface ActiveDirectory {
+  domain: string;
+  netbios: string;
+  ous: string[];
+  users: AdUser[];
+  groups: { name: string; scope: 'Global' | 'DomainLocal'; description: LocalizedText }[];
+  gpos: Gpo[];
+  shares: Share[];
+}
+
+// ---------- konfiguracje („Jak to skonfigurowałem”) ----------
+export interface ConfigSnippet {
+  id: string;
+  title: LocalizedText;
+  language: 'cisco' | 'powershell';
+  description?: LocalizedText;
+  code: string;
+}
+
+// ---------- pakiety ----------
+export interface PacketLayers {
+  ethernet: { srcMac: string; dstMac: string; etherType: 'IPv4' | 'ARP' };
+  /** Tag 802.1Q występuje tylko na łączu trunk. */
+  dot1q?: { vlan: VlanId };
+  ip?: { src: string; dst: string; ttl: number; protocol: 'TCP' | 'UDP' | 'ICMP' };
+  transport?: { kind: 'TCP' | 'UDP'; srcPort: number; dstPort: number; flags?: string };
+  app?: AppLayer;
+  natNote?: LocalizedText;
+}
+
+export interface AppLayer {
+  protocol: Protocol;
+  summary: LocalizedText;
+  fields?: Record<string, string>;
+}
+
+/** Jeden skok = przejazd pakietu po jednym łączu. */
+export interface PacketHop {
+  link: LinkId;
+  from: DeviceId;
+  to: DeviceId;
+  layers: PacketLayers;
+}
+
+export interface Packet {
+  id: string;
+  protocol: Protocol;
+  hops: PacketHop[];
+  broadcast?: boolean;
+  /** Pakiet „główny” w kroku scenariusza (kopie z rozgłoszenia są przygaszone). */
+  primary?: boolean;
+  blockedAt?: { device: DeviceId; reason: LocalizedText };
+}
+
+// ---------- scenariusze ----------
+export type SideEffect =
+  | { type: 'assignIp'; device: DeviceId; ip: IpConfig }
+  | { type: 'highlight'; devices: DeviceId[] };
+
+export interface Endpoint {
+  ip: string;
+  port?: number;
+}
+
+export interface ScenarioStep {
+  id: string;
+  title: LocalizedText;
+  protocol: Protocol;
+  from: DeviceId;
+  to: DeviceId;
+  src: Endpoint;
+  dst: Endpoint;
+  transport: 'TCP' | 'UDP' | 'ICMP' | 'ARP';
+  /** Rozgłoszenie L2 – ramka trafia do wszystkich w domenie rozgłoszeniowej (VLAN-ie). */
+  broadcast?: boolean;
+  /** Wymuszony docelowy MAC (np. odpowiedź do klienta, który nie ma jeszcze IP). */
+  dstMacOverride?: string;
+  app: AppLayer;
+  explanation: LocalizedText;
+  sideEffects?: SideEffect[];
+  /** Jawnie opisane uproszczenie względem rzeczywistości. */
+  simplification?: LocalizedText;
+}
+
+export interface Scenario {
+  id: string;
+  title: LocalizedText;
+  summary: LocalizedText;
+  /** Stan sieci przed pierwszym krokiem (np. PC bez adresu IP przed DHCP). */
+  initialFaults?: Fault[];
+  steps: ScenarioStep[];
+}
+
+// ---------- awarie (używane przez scenariusze, tryb awarii i Help Desk) ----------
+export type Fault =
+  | { type: 'noIp'; device: DeviceId }
+  | { type: 'setDns'; device: DeviceId; dns: string[] }
+  | { type: 'apipa'; device: DeviceId }
+  | { type: 'serviceStopped'; device: DeviceId; service: string }
+  | { type: 'removeHelper'; device: DeviceId; iface: string }
+  | { type: 'removeFromGroup'; user: string; group: string }
+  | { type: 'lockout'; user: string }
+  | { type: 'wrongAccessVlan'; device: DeviceId; iface: string; vlan: VlanId }
+  | { type: 'errDisabled'; device: DeviceId; iface: string }
+  | { type: 'linkDown'; link: LinkId }
+  | { type: 'deviceDown'; device: DeviceId };
