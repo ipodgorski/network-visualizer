@@ -15,8 +15,15 @@ export function useSimTopology(): Topology {
   const stepIndex = useScenario((s) => s.stepIndex);
   const stepDone = useScenario((s) => s.stepDone);
   const simFaults = useSim((s) => s.faults);
-  const hd = useHelpdesk();
-  const hdFaults = useMemo(() => activeFaults(hd), [hd.phase, hd.ticketId, hd.variantId, hd.sessionFaults]); // eslint-disable-line react-hooks/exhaustive-deps
+  const phase = useHelpdesk((s) => s.phase);
+  const ticketId = useHelpdesk((s) => s.ticketId);
+  const variantId = useHelpdesk((s) => s.variantId);
+  const sessionFaults = useHelpdesk((s) => s.sessionFaults);
+  const hdActive = useHelpdesk((s) => s.active);
+  const hdFaults = useMemo(
+    () => (hdActive ? activeFaults({ phase, ticketId, variantId, sessionFaults }) : []),
+    [hdActive, phase, ticketId, variantId, sessionFaults],
+  );
 
   return useMemo(() => {
     const sc = getScenario(scenarioId);

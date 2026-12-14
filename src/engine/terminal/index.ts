@@ -44,7 +44,8 @@ export function execute(line: string, ctx: TermCtx): TermResult {
   if (ctx.session.ssh) {
     if (name === 'exit' || name === 'logout' || name === 'end') return { lines: [L(`Connection to ${getDevice(ctx.topo, ctx.session.ssh).hostname} closed.`, 'muted')], effects: { ssh: null } };
     if (name === 'enable' || name === 'en' || name === 'terminal') return { lines: [] };
-    if (name === 'conf' || name === 'configure') return { lines: [L('% Tryb konfiguracji jest wyłączony w symulatorze – zmiany wprowadzasz w panelu „Naprawa”.', 'warn')] };
+    if (name === 'conf' || name === 'configure')
+      return { lines: [L(ctx.lang === 'en' ? '% Configuration mode is disabled in the simulator – apply changes in the "Fix" panel.' : '% Tryb konfiguracji jest wyłączony w symulatorze – zmiany wprowadzasz w panelu „Naprawa”.', 'warn')] };
     const cmd = iosCommands.find((c) => c.names.includes(name));
     if (!cmd) return { lines: [L(`% Invalid input detected at '^' marker.`, 'err')] };
     return cmd.run(args.slice(1), ctx);
@@ -53,9 +54,9 @@ export function execute(line: string, ctx: TermCtx): TermResult {
   if (name === 'help' || name === '?') {
     return {
       lines: [
-        L('Dostępne polecenia / Available commands:', 'muted'),
+        L(ctx.lang === 'en' ? 'Available commands:' : 'Dostępne polecenia:', 'muted'),
         ...windowsCommands.map((c) => L(`  ${c.usage}`)),
-        L('  ssh <SW-BIURO | SW-KSIEG | SW-CORE | R1>   → potem: show …, exit'),
+        L(`  ssh <SW-BIURO | SW-KSIEG | SW-CORE | R1>   → ${ctx.lang === 'en' ? 'then' : 'potem'}: show …, exit`),
         L('  cls'),
       ],
     };
@@ -73,7 +74,7 @@ export function execute(line: string, ctx: TermCtx): TermResult {
 
   const cmd = windowsCommands.find((c) => c.names.includes(name));
   if (!cmd) {
-    return { lines: [L(`${args[0]} : The term '${args[0]}' is not recognized as the name of a cmdlet, function, script file, or operable program.`, 'err'), L("Wpisz 'help', aby zobaczyć listę poleceń.", 'muted')] };
+    return { lines: [L(`${args[0]} : The term '${args[0]}' is not recognized as the name of a cmdlet, function, script file, or operable program.`, 'err'), L(ctx.lang === 'en' ? "Type 'help' to list commands." : "Wpisz 'help', aby zobaczyć listę poleceń.", 'muted')] };
   }
   return cmd.run(args.slice(1), ctx);
 }

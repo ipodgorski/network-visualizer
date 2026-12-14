@@ -1,4 +1,4 @@
-import type { ActiveDirectory, DeviceId, Topology } from '../../types';
+import type { ActiveDirectory, DeviceId, Lang, Topology } from '../../types';
 
 export type Tone = 'out' | 'err' | 'ok' | 'muted' | 'warn';
 export interface Line {
@@ -21,6 +21,8 @@ export interface TermCtx {
   /** Użytkownik zgłaszający (sAMAccountName). */
   user: string;
   session: TermSession;
+  /** Język komunikatów samego symulatora (wyniki poleceń są po angielsku, jak w Windows/IOS). */
+  lang?: Lang;
 }
 
 export interface TermEffects {

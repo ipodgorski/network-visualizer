@@ -25,11 +25,13 @@ import { Legend } from './Legend';
 import { LinkPath } from './LinkPath';
 import { VlanZone } from './VlanZone';
 import { ZoomControls } from './ZoomControls';
+import { useT } from '../../i18n/useT';
 
 /** Czas na przeczytanie opisu kroku przed automatycznym przejściem dalej (ms przy prędkości 1×). */
 const STEP_READ_TIME = 2600;
 
 export function NetworkMap() {
+  const { t } = useT();
   const topo = useSimTopology();
   const topoRef = useRef(topo);
   topoRef.current = topo;
@@ -133,8 +135,7 @@ export function NetworkMap() {
       if (--pending === 0) markStepDone();
     };
     packets.forEach((p) => a.spawn(p, { variant: p.primary ? 'primary' : 'copy', onArrive: finish }));
-    // runToken zmienia się przy każdym starcie kroku – tylko on ma uruchamiać animację
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // Celowo tylko runToken: zmienia się przy każdym (ponownym) starcie kroku – tylko on uruchamia animację
   }, [runToken]);
 
   // --- zamknięcie scenariusza czyści jego pakiety ---
@@ -167,7 +168,7 @@ export function NetworkMap() {
         viewBox={pz.viewBox}
         className="h-full w-full touch-none select-none"
         role="img"
-        aria-label="Mapa sieci firmowej"
+        aria-label={t('mapLabel')}
         {...pz.handlers}
         onClick={() => {
           if (!pz.wasDrag()) select(null);

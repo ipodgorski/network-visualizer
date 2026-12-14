@@ -107,7 +107,7 @@ export function buildPacketAlong(topo: Topology, spec: PacketSpec, path: Path): 
       if (acl) {
         const verdict = evaluateAcl(acl, { protocol: ipProto, src: spec.src.ip, dst: spec.dst.ip, dstPort: spec.dst.port });
         if (verdict.action === 'deny') {
-          blockedAt = { device: path.devices[start], acl: acl.name, rule: verdict.rule ? formatAclRule(verdict.rule) : 'deny any (niejawne)' };
+          blockedAt = { device: path.devices[start], acl: acl.name, rule: verdict.rule ? formatAclRule(verdict.rule) : 'implicit deny any' };
           break;
         }
       }

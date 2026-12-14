@@ -11,6 +11,7 @@ import { deriveTopology } from '../engine/network';
 import { execute, prompt, type Line, type TermSession } from '../engine/terminal';
 import type { Fault, Scenario, Ticket, TicketVariant } from '../types';
 import { useScenario } from './scenarioStore';
+import { useUi } from './uiStore';
 
 export type Phase = 'inbox' | 'diagnosing' | 'verifying' | 'summary';
 
@@ -76,15 +77,23 @@ export function computeScore(s: Pick<HelpdeskState, 'hintsShown' | 'wrongFixes' 
   return Math.max(10, 100 - s.hintsShown * 10 - s.wrongFixes.length * 15 - extra * 2);
 }
 
-const banner = (t: Ticket): TermEntry => ({
+const banner = (t: Ticket): TermEntry => {
+  const en = useUi.getState().lang === 'en';
+  return {
   lines: [
     { text: 'Windows PowerShell', tone: 'muted' },
     { text: 'Copyright (C) Microsoft Corporation. All rights reserved.', tone: 'muted' },
     { text: '' },
-    { text: `Zdalna sesja: ${t.reporter.device} (FIRMA\\${t.reporter.user}). RSAT (Get-AD…, Get-Service) i ssh działają ze stacji technika.`, tone: 'muted' },
-    { text: "Wpisz 'help', aby zobaczyć polecenia. Tab uzupełnia, strzałki ↑↓ przewijają historię.", tone: 'muted' },
+    {
+      text: en
+        ? `Remote session: ${t.reporter.device} (FIRMA\\${t.reporter.user}). RSAT (Get-AD…, Get-Service) and ssh run from the technician's workstation.`
+        : `Zdalna sesja: ${t.reporter.device} (FIRMA\\${t.reporter.user}). RSAT (Get-AD…, Get-Service) i ssh działają ze stacji technika.`,
+      tone: 'muted',
+    },
+    { text: en ? "Type 'help' for commands. Tab completes, ↑↓ browse history." : "Wpisz 'help', aby zobaczyć polecenia. Tab uzupełnia, strzałki ↑↓ przewijają historię.", tone: 'muted' },
   ],
-});
+  };
+};
 
 export const useHelpdesk = create<HelpdeskState>((set, get) => ({
   active: false,
@@ -146,6 +155,7 @@ export const useHelpdesk = create<HelpdeskState>((set, get) => ({
       host: t.reporter.device,
       user: t.reporter.user,
       session: s.session,
+      lang: useUi.getState().lang,
     };
     const p = prompt(ctx);
     const res = execute(line, ctx);

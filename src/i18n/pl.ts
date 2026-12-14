@@ -95,6 +95,7 @@ export const pl = {
   showSummary: 'Pokaż podsumowanie',
   verifyingNote: 'Naprawa zastosowana – zobacz, jak teraz działa sieć.',
   hintLabel: 'Podpowiedź',
+  mapLabel: 'Mapa sieci firmowej',
   endpoints: 'Końce łącza',
   download: 'pobieranie',
   upload: 'wysyłanie',
