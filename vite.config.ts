@@ -6,4 +6,6 @@ import tailwindcss from '@tailwindcss/vite';
 export default defineConfig({
   base: process.env.GITHUB_PAGES ? '/network-visualizer/' : '/',
   plugins: [react(), tailwindcss()],
+  // Jedna paczka ~165 kB gzip to świadomy wybór (aplikacja statyczna, bez lazy-loadingu)
+  build: { chunkSizeWarningLimit: 700 },
 });

@@ -72,6 +72,14 @@ export function TopBar() {
           <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9V8a5 5 0 0 1 10 0v1M3 9h2v4H3.5a.5.5 0 0 1-.5-.5zM13 9h-2v4h1.5a.5.5 0 0 0 .5-.5zM11 13c0 1-1 1.5-3 1.5" /></svg>
           <span className="hidden md:inline">Help Desk</span>
         </button>
+        <button
+          onClick={() => useUi.getState().setAboutOpen(true)}
+          title={t('about')}
+          className="flex items-center gap-2 rounded-lg border border-ink-600 px-2.5 py-1.5 text-xs text-slate-300 transition-colors hover:bg-ink-800"
+        >
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><circle cx="8" cy="8" r="6.2" /><path d="M8 7.2V11M8 4.9v.1" /></svg>
+          <span className="hidden xl:inline">{t('about')}</span>
+        </button>
         <div className="flex overflow-hidden rounded-lg border border-ink-600 text-xs font-semibold">
           {(['pl', 'en'] as const).map((l) => (
             <button key={l} onClick={() => setLang(l)} aria-pressed={lang === l} className={`px-2 py-1.5 uppercase transition-colors ${lang === l ? 'bg-ink-600 text-white' : 'text-slate-400 hover:text-white'}`}>

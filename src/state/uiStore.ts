@@ -9,6 +9,8 @@ interface UiState {
   selection: Selection;
   idleTraffic: boolean;
   legendOpen: boolean;
+  aboutOpen: boolean;
+  setAboutOpen: (open: boolean) => void;
   /** Pakiet otwarty w inspektorze („mini Wireshark”) i wybrany skok. */
   inspected: { packet: Packet; hop: number } | null;
   inspect: (packet: Packet, hop: number) => void;
@@ -39,4 +41,6 @@ export const useUi = create<UiState>((set) => ({
   closeInspector: () => set({ inspected: null }),
   toggleIdle: () => set((s) => ({ idleTraffic: !s.idleTraffic })),
   setLegendOpen: (legendOpen) => set({ legendOpen }),
+  aboutOpen: false,
+  setAboutOpen: (aboutOpen) => set({ aboutOpen }),
 }));

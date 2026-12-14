@@ -1,4 +1,5 @@
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
+import { AboutModal } from './components/layout/AboutModal';
 import { TopBar } from './components/layout/TopBar';
 import { NetworkMap } from './components/map/NetworkMap';
 import { SidePanel } from './components/panels/SidePanel';
@@ -22,6 +23,8 @@ export default function App() {
   const diagnosing = useHelpdesk((s) => s.active && s.phase === 'diagnosing');
 
   return (
+    // reducedMotion="user": framer-motion respektuje prefers-reduced-motion (pakiety SVG obsługuje useReducedMotion)
+    <MotionConfig reducedMotion="user">
     <div className="flex h-full flex-col">
       <TopBar />
       <main className="relative flex min-h-0 flex-1">
@@ -53,7 +56,9 @@ export default function App() {
         </div>
         <SidePanel />
         <SummaryModal />
+        <AboutModal />
       </main>
     </div>
+    </MotionConfig>
   );
 }

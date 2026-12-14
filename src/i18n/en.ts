@@ -96,6 +96,7 @@ export const en: Record<DictKey, string> = {
   verifyingNote: 'Fix applied – watch how the network works now.',
   hintLabel: 'Hint',
   mapLabel: 'Corporate network map',
+  about: 'About',
   endpoints: 'Endpoints',
   download: 'download',
   upload: 'upload',
