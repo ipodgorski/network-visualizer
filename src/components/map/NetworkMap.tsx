@@ -13,6 +13,10 @@ import { useSimTopology } from '../../state/useSimTopology';
 import { useUi } from '../../state/uiStore';
 import { PROTOCOL_COLORS } from '../../styles/theme';
 import type { Protocol } from '../../types';
+import { useSim } from '../../state/simStore';
+import { computeLoad } from '../../engine/load';
+import { reachability } from '../../engine/reachability';
+import { clientGroups, loadProfiles } from '../../data/loadProfiles';
 import { DeviceNode } from './DeviceNode';
 import { fitViewBox } from './geometry';
 import { topology as baseTopology } from '../../data/topology';
@@ -33,6 +37,18 @@ export function NetworkMap() {
   const select = useUi((s) => s.select);
   const idleTraffic = useUi((s) => s.idleTraffic);
   const inspected = useUi((s) => s.inspected);
+  const { loadPanelOpen, failureMode, levels, faults, toggleLinkDown, toggleDeviceDown } = useSim();
+
+  // Obciążenie łączy liczone tylko, gdy otwarty jest panel obciążenia
+  const loads = useMemo(() => (loadPanelOpen ? computeLoad(topo, loadProfiles, levels) : null), [loadPanelOpen, topo, levels]);
+  // Hosty, które przez awarię tracą dostęp do jakiejś usługi
+  const alerts = useMemo(() => {
+    if (faults.length === 0) return new Set<string>();
+    const r = reachability(baseTopology, topo, clientGroups.all.map((c) => c.device));
+    return new Set(r.filter((h) => h.services.some((s) => !s.ok)).map((h) => h.device));
+  }, [faults, topo]);
+  // Więcej użytkowników = gęstszy ruch w tle
+  const idleInterval = Math.max(140, Math.round(5200 / (levels.users + 1) + 90));
   const reduced = useReducedMotion();
 
   const { scenarioId, stepIndex, stepDone, playing, frozen, speed, runToken, markStepDone, advance } = useScenario();
@@ -86,11 +102,13 @@ export function NetworkMap() {
   useEffect(() => {
     const a = animator.current;
     if (!a || !idleTraffic || reduced || scenarioId) return;
-    const stop = startIdleTraffic(a, () => topoRef.current);
-    return () => {
-      stop();
-      a.clear((v) => v === 'idle');
-    };
+    const stop = startIdleTraffic(a, () => topoRef.current, idleInterval);
+    return () => stop();
+  }, [idleTraffic, reduced, scenarioId, idleInterval]);
+
+  // Wyłączenie ruchu w tle (albo start scenariusza) czyści pakiety tła
+  useEffect(() => {
+    if (!idleTraffic || reduced || scenarioId) animator.current?.clear((v) => v === 'idle');
   }, [idleTraffic, reduced, scenarioId]);
 
   // --- uruchomienie kroku scenariusza ---
@@ -180,8 +198,10 @@ export function NetworkMap() {
               link={l}
               selected={(selection?.type === 'link' && selection.id === l.id) || inspected?.packet.hops[inspected.hop]?.link === l.id}
               dimmed={false}
+              utilization={loads?.get(l.id)?.utilization}
+              failureMode={failureMode}
               registerPath={registerPath}
-              onSelect={(id) => select({ type: 'link', id })}
+              onSelect={(id) => (failureMode ? toggleLinkDown(id) : select({ type: 'link', id }))}
             />
           ))}
         </g>
@@ -195,7 +215,8 @@ export function NetworkMap() {
               selected={selection?.type === 'device' && selection.id === d.id}
               highlighted={involved.has(d.id)}
               dimmed={false}
-              onSelect={(id) => select({ type: 'device', id })}
+              alert={alerts.has(d.id)}
+              onSelect={(id) => (failureMode && d.kind !== 'internet' ? toggleDeviceDown(id) : select({ type: 'device', id }))}
             />
           ))}
         </g>

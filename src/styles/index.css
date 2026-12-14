@@ -58,3 +58,27 @@ body {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
 }
+
+/* Łącze obciążone > 90% pulsuje */
+@keyframes hot-pulse {
+  0%,
+  100% {
+    stroke-opacity: 1;
+  }
+  50% {
+    stroke-opacity: 0.35;
+  }
+}
+.link-hot {
+  animation: hot-pulse 0.9s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .link-hot {
+    animation: none;
+  }
+}
+
+/* Suwak w kolorach aplikacji */
+input[type='range'].slider {
+  accent-color: var(--color-accent);
+}

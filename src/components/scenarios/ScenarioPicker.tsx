@@ -5,6 +5,7 @@ import { scenarios } from '../../data/scenarios';
 import { useT } from '../../i18n/useT';
 import { useScenario } from '../../state/scenarioStore';
 import { useUi } from '../../state/uiStore';
+import { useSim } from '../../state/simStore';
 
 export function ScenarioPicker() {
   const { t, lt } = useT();
@@ -53,6 +54,7 @@ export function ScenarioPicker() {
                 <button
                   className={`w-full rounded-lg px-3 py-2.5 text-left transition-colors hover:bg-ink-700 ${current === sc.id ? 'bg-ink-800' : ''}`}
                   onClick={() => {
+                    useSim.getState().setLoadPanelOpen(false);
                     openScenario(sc.id);
                     select(null);
                     setLegendOpen(false); // legenda nie zasłania mapy podczas scenariusza

@@ -10,13 +10,15 @@ interface Props {
   selected: boolean;
   highlighted: boolean;
   dimmed: boolean;
+  /** Urządzenie traci dostęp do jakiejś usługi (tryb awarii). */
+  alert?: boolean;
   onSelect: (id: string) => void;
 }
 
 const TONE = { normal: '#94a3b8', warn: '#fbbf24', error: '#f87171' };
 
 /** Urządzenie na mapie: kafelek z ikoną, nazwa hosta i najważniejszy adres. */
-export const DeviceNode = memo(function DeviceNode({ topo, device, selected, highlighted, dimmed, onSelect }: Props) {
+export const DeviceNode = memo(function DeviceNode({ topo, device, selected, highlighted, dimmed, alert, onSelect }: Props) {
   const { x, y } = device.layout;
   const accent = DEVICE_ACCENT[device.kind];
   const sub = deviceSublabel(topo, device);
@@ -53,6 +55,13 @@ export const DeviceNode = memo(function DeviceNode({ topo, device, selected, hig
       <g color={down ? '#64748b' : accent}>
         <DeviceIcon kind={device.kind} size={30} x={-15} y={-15} />
       </g>
+      {down && <path d="M -9 -9 L 9 9 M 9 -9 L -9 9" stroke="#ef4444" strokeWidth={3} strokeLinecap="round" />}
+      {alert && !down && (
+        <g transform={`translate(${half - 4} ${-half + 4})`}>
+          <circle r={9} fill="#ef4444" stroke="#060a13" strokeWidth={2} />
+          <text y={4} textAnchor="middle" fontSize={12} fontWeight={700} fill="#fff">!</text>
+        </g>
+      )}
       <text y={half + 18} textAnchor="middle" fontSize={13} fontWeight={600} fill="#e2e8f0" stroke="#060a13" strokeWidth={4} strokeLinejoin="round" paintOrder="stroke">
         {device.hostname}
       </text>

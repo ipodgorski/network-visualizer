@@ -1,6 +1,8 @@
 import { useT } from '../../i18n/useT';
 import { useUi } from '../../state/uiStore';
 import { ScenarioPicker } from '../scenarios/ScenarioPicker';
+import { useSim } from '../../state/simStore';
+import { useScenario } from '../../state/scenarioStore';
 
 /** Górny pasek: nazwa, scenariusze, ruch w tle, przełącznik języka. */
 export function TopBar() {
@@ -8,6 +10,9 @@ export function TopBar() {
   const setLang = useUi((s) => s.setLang);
   const idle = useUi((s) => s.idleTraffic);
   const toggleIdle = useUi((s) => s.toggleIdle);
+  const loadOpen = useSim((s) => s.loadPanelOpen);
+  const setLoadOpen = useSim((s) => s.setLoadPanelOpen);
+  const closeScenario = useScenario((s) => s.close);
 
   return (
     <header className="relative z-30 flex items-center justify-between gap-3 border-b border-ink-700/80 bg-ink-950/70 px-3 py-2.5 backdrop-blur md:px-5">
@@ -29,6 +34,21 @@ export function TopBar() {
         >
           <span className={`h-2 w-2 rounded-full ${idle ? 'bg-emerald-400 shadow-[0_0_8px] shadow-emerald-400' : 'bg-slate-600'}`} />
           {t('idleTraffic')}
+        </button>
+        <button
+          onClick={() => {
+            if (!loadOpen) {
+              closeScenario();
+              useUi.getState().setLegendOpen(false); // legenda nie zasłania łączy
+            }
+            setLoadOpen(!loadOpen);
+          }}
+          aria-pressed={loadOpen}
+          title={t('loadButton')}
+          className={`flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs transition-colors ${loadOpen ? 'border-orange-400/60 bg-orange-400/10 text-orange-200' : 'border-ink-600 text-slate-300 hover:bg-ink-800'}`}
+        >
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><path d="M2 13.5h12M4 11V8M8 11V4M12 11V6.5" /></svg>
+          <span className="hidden md:inline">{t('loadButton')}</span>
         </button>
         <div className="flex overflow-hidden rounded-lg border border-ink-600 text-xs font-semibold">
           {(['pl', 'en'] as const).map((l) => (
