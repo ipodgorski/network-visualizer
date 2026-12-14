@@ -297,3 +297,30 @@ export type Fault =
   | { type: 'errDisabled'; device: DeviceId; iface: string }
   | { type: 'linkDown'; link: LinkId }
   | { type: 'deviceDown'; device: DeviceId };
+
+// ---------- obciążenie ----------
+/** Grupa klientów, między których dzielony jest ruch z suwaka (każdy PC na mapie reprezentuje grupę osób). */
+export type ClientGroup = 'all' | 'domain';
+
+export interface LoadFlow {
+  /** Skąd płynie ruch „w górę” (upload) – grupa klientów albo konkretne urządzenie. */
+  from: ClientGroup | DeviceId;
+  to: DeviceId;
+  /** Mb/s na jednostkę suwaka w kierunku from → to. */
+  upMbps: number;
+  /** Mb/s na jednostkę suwaka w kierunku to → from. */
+  downMbps: number;
+}
+
+export interface LoadProfile {
+  id: 'users' | 'backup' | 'updates' | 'video';
+  label: LocalizedText;
+  unit: LocalizedText;
+  min: number;
+  max: number;
+  step: number;
+  default: number;
+  flows: LoadFlow[];
+  /** Co zrobić, gdy ten rodzaj ruchu zapcha łącze. */
+  recommendation: LocalizedText;
+}
