@@ -23,6 +23,21 @@ describe('terminal – zgłoszenia', () => {
     expect(text(execute('gpresult /r', c))).toContain('could not be contacted');
   });
 
+  it('statyczny DNS: Set-DnsClientServerAddress i netsh dają tę samą akcję, show config pokazuje ręczny DNS', () => {
+    const c = ctxFor('logon-dns');
+    expect(execute('Set-DnsClientServerAddress -InterfaceAlias Ethernet -ServerAddresses 10.10.10.10', c).effects?.action).toBe('net.dns:PC-BIURO-01:10.10.10.10');
+    expect(execute('netsh interface ip set dns name="Ethernet" static 10.10.10.10', c).effects?.action).toBe('net.dns:PC-BIURO-01:10.10.10.10');
+    expect(execute('netsh interface ipv4 set dnsservers name="Ethernet" source=static address=10.10.10.10 validate=no', c).effects?.action).toBe('net.dns:PC-BIURO-01:10.10.10.10');
+    expect(execute('netsh interface ip set dns "Ethernet" dhcp', c).effects?.action).toBe('net.dnsauto:PC-BIURO-01');
+    expect(execute('netsh int ip set address name="Ethernet" dhcp', c).effects?.action).toBe('net.dhcp:PC-BIURO-01');
+    const show = text(execute('netsh interface ip show config', c));
+    expect(show).toContain('Statically Configured DNS Servers:');
+    expect(show).toContain('8.8.8.8');
+    const healthy: TermCtx = { topo: topology, ad: activeDirectory, host: 'PC-BIURO-01', user: 'jkowalska', session: { mapped: {} } };
+    expect(text(execute('netsh interface ip show config', healthy))).toMatch(/DNS servers configured through DHCP:\s+10\.10\.10\.10/);
+    expect(text(execute('netsh interface ip set dns', c))).toContain('syntax supplied for this command is not valid');
+  });
+
   it('zdrowa sieć: SRV wskazuje dc01, tracert przez bramę', () => {
     const c: TermCtx = { topo: topology, ad: activeDirectory, host: 'PC-BIURO-01', user: 'jkowalska', session: { mapped: {} } };
     expect(text(execute('nslookup -type=SRV _ldap._tcp.dc._msdcs.firma.local', c))).toContain('svr hostname   = dc01.firma.local');

@@ -5,7 +5,8 @@
  * UPROSZCZENIE: nie ma pytań o hasło ani potwierdzeń (-Confirm); hasła tymczasowe są generowane.
  */
 import { findUser } from '../ad';
-import { getDevice } from '../network';
+import { topology as baseTopology } from '../../data/topology';
+import { getDevice, primaryIface } from '../network';
 import type { Command, Line, TermCtx, TermResult } from './types';
 
 const L = (text: string, tone?: Line['tone']): Line => ({ text, tone });
@@ -182,6 +183,60 @@ const newNetIp: Command['run'] = (args, ctx) => {
   return { lines: [L(''), L(`IPAddress         : ${ip}`), L('InterfaceAlias    : Ethernet'), L('PrefixOrigin      : Manual'), L('')], effects: { action: `net.static:${ctx.host}:${ip}` } };
 };
 
+/**
+ * netsh interface ip / ipv4 – klasyczne polecenia karty sieciowej (DNS i adres), wciąż często używane na Help Desku.
+ * Obsługujemy obie składnie: „set dns name="Ethernet" static 10.10.10.10” i „set dnsservers … source=static address=…”.
+ * UPROSZCZENIE: „add dns” (dopisanie zapasowego DNS) i IPv6 pomijamy.
+ */
+const IPV4 = /^\d+\.\d+\.\d+\.\d+$/;
+const netsh: Command['run'] = (args, ctx) => {
+  const a = args.map((x) => x.toLowerCase().replace(/"/g, ''));
+  const kv = (k: string) => a.find((x) => x.startsWith(k + '='))?.slice(k.length + 1);
+  const usage = [
+    L('netsh interface ip set dns name="Ethernet" static 10.10.10.10', 'muted'),
+    L('netsh interface ip set dns name="Ethernet" dhcp', 'muted'),
+    L('netsh interface ip set address name="Ethernet" dhcp', 'muted'),
+    L('netsh interface ip set address name="Ethernet" static 10.10.20.150 255.255.255.0 10.10.20.1', 'muted'),
+    L('netsh interface ip show config', 'muted'),
+  ];
+  if (!['interface', 'int'].includes(a[0]) || !['ip', 'ipv4'].includes(a[1])) {
+    return { lines: [L(sim(ctx, 'Symulator obsługuje netsh interface ip …, np.:', 'The simulator supports netsh interface ip …, e.g.:'), 'muted'), ...usage] };
+  }
+  const verb = a[2];
+  const what = a[3];
+  const words = a.slice(4).filter((x) => !x.includes('=') && x !== 'ethernet');
+  const source = kv('source') ?? words.find((w) => w === 'static' || w === 'dhcp');
+  const ips = [kv('address'), ...words].filter((x): x is string => !!x && IPV4.test(x));
+
+  if (verb === 'show' && ['config', 'dns', 'dnsservers', 'address', 'addresses'].includes(what ?? '')) {
+    const ip = primaryIface(getDevice(ctx.topo, ctx.host)).ip;
+    const base = primaryIface(getDevice(baseTopology, ctx.host)).ip;
+    const dhcp = ip?.source === 'dhcp' || ip?.source === 'apipa';
+    const dns = ip?.dns ?? [];
+    const dnsManual = !dhcp || dns.join(',') !== (base?.dns ?? []).join(',');
+    const pad = (k: string) => `    ${k}`.padEnd(42);
+    const mask = (n: number) => [0, 8, 16, 24].map((s) => ((0xffffffff << (32 - n)) >>> 0 >>> (24 - s)) & 255).join('.');
+    const out = [L(''), L('Configuration for interface "Ethernet"'), L(pad('DHCP enabled:') + (dhcp ? 'Yes' : 'No'))];
+    if (ip) {
+      out.push(L(pad('IP Address:') + ip.address), L(pad('Subnet Prefix:') + `${ip.address.split('.').slice(0, 3).join('.')}.0/${ip.prefix} (mask ${mask(ip.prefix)})`));
+      if (ip.gateway) out.push(L(pad('Default Gateway:') + ip.gateway));
+    }
+    out.push(L(pad(dnsManual ? 'Statically Configured DNS Servers:' : 'DNS servers configured through DHCP:') + (dns[0] ?? 'None'), dnsManual && dns[0] !== '10.10.10.10' ? 'warn' : undefined));
+    dns.slice(1).forEach((d) => out.push(L(' '.repeat(42) + d)));
+    out.push(L(pad('Register with which suffix:') + 'Primary only'), L(''));
+    return { lines: out };
+  }
+  if (verb === 'set' && (what === 'dns' || what === 'dnsservers')) {
+    if (source === 'dhcp') return { lines: [L('Ok.')], effects: { action: `net.dnsauto:${ctx.host}` } };
+    if (source === 'static' && ips.length) return { lines: [L('Ok.')], effects: { action: `net.dns:${ctx.host}:${ips.join(',')}` } };
+  }
+  if (verb === 'set' && (what === 'address' || what === 'addr')) {
+    if (source === 'dhcp') return { lines: [L('Ok.')], effects: { action: `net.dhcp:${ctx.host}` } };
+    if (source === 'static' && ips.length) return { lines: [L('Ok.')], effects: { action: `net.static:${ctx.host}:${ips[0]}` } };
+  }
+  return { lines: [L('The syntax supplied for this command is not valid. Check help for the correct syntax.', 'err'), ...usage] };
+};
+
 const restartComputer: Command['run'] = (args, ctx) => {
   const computer = param(args, 'computername');
   const dev = computer ? ctx.topo.devices.find((d) => d.hostname.toLowerCase() === computer.toLowerCase()) : getDevice(ctx.topo, ctx.host);
@@ -218,6 +273,7 @@ export const adminCommands: Command[] = [
   { names: ['new-aduser'], usage: 'New-ADUser <login> -Path "OU=…,DC=firma,DC=local"', scope: 'windows', run: newAdUser },
   { names: ['start-service', 'restart-service'], usage: 'Start-Service <nazwa> [-ComputerName DC01]', scope: 'windows', run: startService },
   { names: ['set-dnsclientserveraddress'], usage: 'Set-DnsClientServerAddress -ResetServerAddresses | -ServerAddresses <IP>', scope: 'windows', run: setDns },
+  { names: ['netsh'], usage: 'netsh interface ip set dns name="Ethernet" static 10.10.10.10 | dhcp', scope: 'windows', run: netsh },
   { names: ['set-netipinterface'], usage: 'Set-NetIPInterface -Dhcp Enabled', scope: 'windows', run: setNetIpInterface },
   { names: ['new-netipaddress'], usage: 'New-NetIPAddress -IPAddress <IP> -PrefixLength 24 -DefaultGateway <IP>', scope: 'windows', run: newNetIp },
   { names: ['restart-computer'], usage: 'Restart-Computer [-ComputerName <nazwa>]', scope: 'windows', run: restartComputer },

@@ -137,3 +137,17 @@ describe('naprawa wieloetapowa: część właściwej naprawy to krok, nie błąd
     expect(useHelpdesk.getState().lastFeedback).toMatchObject({ fixId: 'contain', ok: true });
   });
 });
+
+describe('DNS na sztywno też naprawia zgłoszenie z 8.8.8.8', () => {
+  it('ręczny DNS 10.10.10.10 (netsh) jest przyjęty jak powrót do DHCP, 8.8.8.8 + 10.10.10.10 – nie', () => {
+    useHelpdesk.getState().openTicket('logon-dns', 'dns-8888', 0, 'jkowalska');
+    useHelpdesk.getState().setDiagnosis('v:dns-8888');
+    // netsh przyjmuje jeden adres (kolejne dodaje „add dns”), listę ustawia Set-DnsClientServerAddress
+    expect(useHelpdesk.getState().run('netsh interface ip set dns name="Ethernet" static 8.8.8.8,10.10.10.10')).toBeUndefined();
+    expect(useHelpdesk.getState().lastFeedback).toBeNull();
+    useHelpdesk.getState().run('Set-DnsClientServerAddress -InterfaceAlias Ethernet -ServerAddresses 8.8.8.8,10.10.10.10');
+    expect(useHelpdesk.getState().lastFeedback).toMatchObject({ ok: false });
+    useHelpdesk.getState().run('netsh interface ip set dns name="Ethernet" static 10.10.10.10');
+    expect(useHelpdesk.getState().lastFeedback).toMatchObject({ fixId: 'dns-auto', ok: true });
+  });
+});

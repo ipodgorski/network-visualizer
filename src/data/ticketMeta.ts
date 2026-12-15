@@ -36,7 +36,8 @@ export const TICKET_META: Record<string, TicketMeta> = {
     level: 2,
     kb: ['dns-domain', 'network-first-steps', 'event-log'],
     fixes: {
-      'dns-auto': { actions: one('net.dnsauto:PC-BIURO-01'), via: 'desktop' },
+      // Ręczne wpisanie DNS kontrolera domeny też naprawia (choć lepiej wrócić do DHCP)
+      'dns-auto': { actions: [['net.dnsauto:PC-BIURO-01'], ['net.dns:PC-BIURO-01:10.10.10.10']], via: 'desktop' },
       'dns-secondary': { actions: one('net.dns:PC-BIURO-01:8.8.8.8,10.10.10.10'), via: 'desktop' },
       'reset-pass': { actions: one('ad.reset:jkowalska'), via: 'aduc' },
       rejoin: { actions: one('pc.rejoin:PC-BIURO-01'), via: 'terminal' },

@@ -53,6 +53,7 @@ export const CMD_HELP: Record<string, LocalizedText> = {
   'move-adobject': t('Przenosi konto do innej jednostki (OU) – zmienia, jakie zasady GPO je obejmują.', 'Moves an account to another OU – changes which GPOs apply.'),
   'new-aduser': t('Tworzy nowe konto. -Path wskazuje OU działu.', 'Creates a new account. -Path points to the department OU.'),
   'set-dnsclientserveraddress': t('Ustawia serwery DNS karty sieciowej (-ResetServerAddresses = z DHCP).', 'Sets the network card\'s DNS servers (-ResetServerAddresses = from DHCP).'),
+  netsh: t('Starsze, ale wciąż popularne polecenie do ustawień karty sieciowej: DNS (set dns … static IP | dhcp), adres (set address … dhcp) i podgląd (show config).', 'An older but still popular command for network card settings: DNS (set dns … static IP | dhcp), address (set address … dhcp) and a view (show config).'),
   'set-netipinterface': t('Zmienia ustawienia karty, np. -Dhcp Enabled = adres automatycznie.', 'Changes interface settings, e.g. -Dhcp Enabled = automatic address.'),
   'new-netipaddress': t('Ustawia ręczny (statyczny) adres IP.', 'Sets a manual (static) IP address.'),
   'restart-computer': t('Uruchamia komputer ponownie (zdalnie z -ComputerName).', 'Restarts a computer (remotely with -ComputerName).'),
