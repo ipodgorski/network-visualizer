@@ -10,6 +10,9 @@ export const PROTOCOL_COLORS: Record<Protocol, string> = {
   HTTPS: '#f472b6',
   ICMP: '#e2e8f0',
   ARP: '#fb923c',
+  RADIUS: '#a3e635',
+  EAPOL: '#2dd4bf',
+  PRINT: '#d9a066',
   OTHER: '#94a3b8',
 };
 
@@ -22,6 +25,9 @@ export const PROTOCOL_LABELS: Record<Protocol, string> = {
   HTTPS: 'HTTPS',
   ICMP: 'ICMP',
   ARP: 'ARP',
+  RADIUS: 'RADIUS',
+  EAPOL: '802.1X',
+  PRINT: 'Druk',
   OTHER: '—',
 };
 

@@ -21,7 +21,7 @@ const nextId = () => `pkt-${++seq}`;
 
 /** Domyślny TTL zależny od systemu nadawcy. */
 function initialTtl(d: Device): number {
-  if (d.kind === 'router' || d.kind === 'l3switch') return 255; // Cisco IOS
+  if (d.kind === 'router' || d.kind === 'l3switch' || d.kind === 'switch' || d.kind === 'ap') return 255; // Cisco IOS
   if (d.kind === 'internet') return 64; // typowy serwer linuksowy
   return 128; // Windows
 }
@@ -53,6 +53,11 @@ function l3Points(topo: Topology, path: Path, vlans: (number | undefined)[]): nu
 }
 
 /** Czy łącze leży po stronie „nat outside” routera (czyli w internecie). */
+/** Natywny VLAN trunka (ramki w nim nie mają tagu). */
+function nativeVlanOf(topo: Topology, link: Link): number | undefined {
+  return getIface(getDevice(topo, link.a.device), link.a.iface).nativeVlan;
+}
+
 function isOutsideLink(topo: Topology, link: Link): boolean {
   return [link.a, link.b].some((e) => getIface(getDevice(topo, e.device), e.iface).nat === 'outside');
 }
@@ -97,13 +102,14 @@ export function buildPacketAlong(topo: Topology, spec: PacketSpec, path: Path): 
   let nat: NatEntry | undefined;
   let wasOutside = false;
   const ipProto = spec.transport === 'ICMP' ? 'ICMP' : spec.transport === 'TCP' ? 'TCP' : 'UDP';
+  const l2Only = spec.transport === 'ARP' || spec.transport === 'EAPOL';
 
   for (let s = 0; s < points.length - 1; s++) {
     const start = points[s];
     const end = points[s + 1];
     if (s > 0) {
       // Pakiet dotarł do routera / SVI: najpierw ACL na interfejsie wejściowym, potem routing
-      const acl = spec.transport === 'ARP' ? undefined : ingressAcl(topo, path.devices[start], path.links[start - 1], vlans[start - 1]);
+      const acl = l2Only ? undefined : ingressAcl(topo, path.devices[start], path.links[start - 1], vlans[start - 1]);
       if (acl) {
         const verdict = evaluateAcl(acl, { protocol: ipProto, src: spec.src.ip, dst: spec.dst.ip, dstPort: spec.dst.port });
         if (verdict.action === 'deny') {
@@ -130,10 +136,11 @@ export function buildPacketAlong(topo: Topology, spec: PacketSpec, path: Path): 
       const link = path.links[i];
       const kind = linkKind(topo, link);
       const layers: PacketLayers = {
-        ethernet: { srcMac, dstMac, etherType: spec.transport === 'ARP' ? 'ARP' : 'IPv4' },
+        ethernet: { srcMac, dstMac, etherType: spec.transport === 'ARP' ? 'ARP' : spec.transport === 'EAPOL' ? 'EAPOL' : 'IPv4' },
       };
-      if (kind.kind === 'trunk' && vlans[i] !== undefined) layers.dot1q = { vlan: vlans[i]! };
-      if (spec.transport !== 'ARP') {
+      // Ramki z natywnego VLAN-u trunka idą bez tagu 802.1Q
+      if (kind.kind === 'trunk' && vlans[i] !== undefined && vlans[i] !== nativeVlanOf(topo, link)) layers.dot1q = { vlan: vlans[i]! };
+      if (!l2Only) {
         // NAT/PAT: po stronie internetu adres wewnętrzny zastępuje publiczny adres R1.
         // UPROSZCZENIE: IOS zachowuje port źródłowy, jeśli jest wolny – zakładamy, że zawsze jest.
         const outside = isOutsideLink(topo, link);
@@ -188,7 +195,8 @@ export function buildStepPackets(topo: Topology, spec: PacketSpec): Packet[] {
   if (!spec.broadcast) return [main];
 
   const origin = getDevice(topo, spec.from);
-  const vlan = origin.vlan ?? primaryIface(origin).accessVlan;
+  // Przełącznik L3 nie ma „swojego” VLAN-u – rozgłasza w VLAN-ie pierwszego łącza ścieżki (np. ARP z SVI Vlan10).
+  const vlan = origin.vlan ?? primaryIface(origin).accessVlan ?? vlansAlongPath(topo, path)[0];
   if (vlan === undefined) return [main];
   const copies = broadcastDomain(topo, spec.from, vlan)
     .filter((id) => id !== spec.to)

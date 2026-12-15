@@ -32,7 +32,7 @@ describe('Wi-Fi: jeden punkt dostępowy, dwie sieci', () => {
     expect(topology.vlans.find((v) => v.id === 70)?.dhcpScope?.dns).toEqual(['10.10.10.10']);
     expect(configSnippets['core-vlans'].code).toContain('vlan 70');
     expect(configSnippets['core-svi-helper'].code).toContain('interface Vlan70');
-    expect(configSnippets['core-trunk'].code).toContain('switchport trunk allowed vlan 40,70');
+    expect(configSnippets['core-trunk'].code).toContain('switchport trunk allowed vlan 40,70,99');
   });
 
   it('każdy fragment konfiguracji wskazany przez urządzenie istnieje', () => {

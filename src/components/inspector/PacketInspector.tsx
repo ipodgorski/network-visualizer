@@ -10,7 +10,7 @@ import { PROTOCOL_COLORS, PROTOCOL_LABELS } from '../../styles/theme';
 import { getDevice } from '../../engine/network';
 import type { Packet, PacketLayers } from '../../types';
 
-const ETHERTYPE = { IPv4: '0x0800 (IPv4)', ARP: '0x0806 (ARP)' } as const;
+const ETHERTYPE = { IPv4: '0x0800 (IPv4)', ARP: '0x0806 (ARP)', EAPOL: '0x888E (EAPOL, 802.1X)' } as const;
 const IP_PROTO = { TCP: '6 (TCP)', UDP: '17 (UDP)', ICMP: '1 (ICMP)' } as const;
 
 type Row = { label: string; value: string; changed?: boolean };
@@ -144,7 +144,7 @@ export function PacketInspector({ inspected }: { inspected: { packet: Packet; ho
         )}
         {L.app && (
           <Layer
-            title={L.app.protocol === 'ARP' ? 'ARP' : `${PROTOCOL_LABELS[L.app.protocol]} (L7)`}
+            title={L.app.protocol === 'ARP' ? 'ARP' : L.app.protocol === 'EAPOL' ? 'EAPOL / EAP (802.1X)' : `${PROTOCOL_LABELS[L.app.protocol]} (L7)`}
             color={color}
             rows={[{ label: 'Info', value: lt(L.app.summary) }, ...Object.entries(L.app.fields ?? {}).map(([k, v]) => ({ label: k, value: v }))]}
           />

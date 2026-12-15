@@ -15,6 +15,8 @@ export default defineConfig({
             { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
             { name: 'motion', test: /node_modules[\\/](framer-motion|motion-dom|motion-utils)[\\/]/ },
             { name: 'icons', test: /node_modules[\\/]lucide-react[\\/]/ },
+            // Treść zgłoszeń i scenariuszy (sam tekst) – osobny plik, żeby kod aplikacji był mniejszy
+            { name: 'content', test: /src[\\/]data[\\/](tickets\w*|ticketMeta|scenarios\w*)\.ts$/ },
           ],
         },
       },

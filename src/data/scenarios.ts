@@ -5,11 +5,12 @@
  * więc po podmianie topologii scenariusze nadal „jadą” właściwymi łączami.
  */
 import type { Scenario } from '../types';
+import { moreScenarios } from './scenariosMore';
 
 const XID = '0x3903f326';
 const CLIENT_MAC = '3c:52:82:1a:20:65';
 
-export const scenarios: Scenario[] = [
+const baseScenarios: Scenario[] = [
   {
     id: 'dhcp-dora',
     title: { pl: 'Komputer dostaje adres IP (DHCP)', en: 'A PC gets an IP address (DHCP)' },
@@ -658,3 +659,5 @@ export const scenarios: Scenario[] = [
     ],
   },
 ];
+
+export const scenarios: Scenario[] = [...baseScenarios, ...moreScenarios];

@@ -5,7 +5,7 @@ import { useUi } from '../../state/uiStore';
 import { PROTOCOL_COLORS, PROTOCOL_LABELS } from '../../styles/theme';
 import type { Protocol } from '../../types';
 
-const SHOWN: Protocol[] = ['DHCP', 'DNS', 'KERBEROS', 'LDAP', 'SMB', 'HTTPS', 'ICMP', 'ARP'];
+const SHOWN: Protocol[] = ['DHCP', 'DNS', 'KERBEROS', 'LDAP', 'SMB', 'HTTPS', 'ICMP', 'ARP', 'RADIUS', 'EAPOL', 'PRINT'];
 
 /** Legenda: kolory protokołów, VLAN-ów i rodzaje łączy. */
 export function Legend() {

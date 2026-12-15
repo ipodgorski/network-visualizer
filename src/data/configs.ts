@@ -207,8 +207,9 @@ interface GigabitEthernet1/0/3
  description Trunk do AP-01 (SSID Firma + Firma-Goscie)
  switchport trunk encapsulation dot1q
  switchport mode trunk
- switchport trunk native vlan 999
- switchport trunk allowed vlan 40,70
+ ! AP autonomiczny: zarządzanie (BVI1) w natywnym VLAN 99, bez tagu
+ switchport trunk native vlan 99
+ switchport trunk allowed vlan 40,70,99
 !
 interface range TenGigabitEthernet1/1/1 - 2
  description Serwery
@@ -263,7 +264,7 @@ ip default-gateway 10.10.99.1`,
       pl: 'SSID „Firma” wpuszcza tylko konta z AD (sprawdza je serwer RADIUS/NPS na DC01) i trafia do VLAN 70. „Firma-Goscie” to wspólne hasło i VLAN 40, który ACL odcina od sieci firmy.',
       en: 'The "Firma" SSID only admits AD accounts (checked by the RADIUS/NPS server on DC01) and lands in VLAN 70. "Firma-Goscie" uses a shared password and VLAN 40, which an ACL cuts off from the company network.',
     },
-    code: `! UPROSZCZENIE: pominięto kanały, moc nadawania i adres zarządzający AP
+    code: `! UPROSZCZENIE: pominięto kanały i moc nadawania
 aaa new-model
 radius server NPS-DC01
  address ipv4 10.10.10.10 auth-port 1812 acct-port 1813
@@ -299,7 +300,15 @@ interface Dot11Radio0.70
 interface GigabitEthernet0.70
  encapsulation dot1Q 70
  bridge-group 70
-! …i tak samo .40 dla gości`,
+! …i tak samo .40 dla gości
+!
+! Zarządzanie AP: natywny VLAN 99 (bez tagu) i adres, z którego idą zapytania RADIUS
+interface GigabitEthernet0.99
+ encapsulation dot1Q 99 native
+ bridge-group 1
+interface BVI1
+ ip address 10.10.99.40 255.255.255.0
+ip default-gateway 10.10.99.1`,
   },
   'dc-install': {
     id: 'dc-install',

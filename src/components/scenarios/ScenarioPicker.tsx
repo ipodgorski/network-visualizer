@@ -49,7 +49,7 @@ export function ScenarioPicker() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -6, scale: 0.98 }}
             transition={{ duration: 0.15 }}
-            className="absolute right-0 z-30 mt-2 w-[min(360px,calc(100vw-1.5rem))] space-y-1 rounded-xl border border-ink-600 bg-ink-900/95 p-1.5 shadow-2xl backdrop-blur-md"
+            className="absolute right-0 z-30 mt-2 max-h-[min(72vh,620px)] w-[min(360px,calc(100vw-1.5rem))] space-y-1 overflow-y-auto scrollbar-thin rounded-xl border border-ink-600 bg-ink-900/95 p-1.5 shadow-2xl backdrop-blur-md"
           >
             {scenarios.map((sc) => (
               <li key={sc.id}>

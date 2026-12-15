@@ -20,6 +20,9 @@ export type Protocol =
   | 'HTTPS'
   | 'ICMP'
   | 'ARP'
+  | 'RADIUS'
+  | 'EAPOL'
+  | 'PRINT'
   | 'OTHER';
 
 // ---------- topologia ----------
@@ -221,7 +224,7 @@ export interface ConfigSnippet {
 
 // ---------- pakiety ----------
 export interface PacketLayers {
-  ethernet: { srcMac: string; dstMac: string; etherType: 'IPv4' | 'ARP' };
+  ethernet: { srcMac: string; dstMac: string; etherType: 'IPv4' | 'ARP' | 'EAPOL' };
   /** Tag 802.1Q występuje tylko na łączu trunk. */
   dot1q?: { vlan: VlanId };
   ip?: { src: string; dst: string; ttl: number; protocol: 'TCP' | 'UDP' | 'ICMP' };
@@ -284,7 +287,8 @@ export interface ScenarioStep {
   to: DeviceId;
   src: Endpoint;
   dst: Endpoint;
-  transport: 'TCP' | 'UDP' | 'ICMP' | 'ARP';
+  /** EAPOL (802.1X) i ARP to ramki bez nagłówka IP – żyją tylko w jednym segmencie L2. */
+  transport: 'TCP' | 'UDP' | 'ICMP' | 'ARP' | 'EAPOL';
   /** Rozgłoszenie L2 – ramka trafia do wszystkich w domenie rozgłoszeniowej (VLAN-ie). */
   broadcast?: boolean;
   /** Wymuszony docelowy MAC (np. odpowiedź do klienta, który nie ma jeszcze IP). */

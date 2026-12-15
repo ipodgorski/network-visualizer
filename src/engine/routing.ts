@@ -87,6 +87,16 @@ export function linkKind(topo: Topology, link: Link): { kind: 'access'; vlan: nu
 export function vlansAlongPath(topo: Topology, path: Path): (number | undefined)[] {
   const kinds = path.links.map((l) => linkKind(topo, l));
   const routes = (idx: number) => isL3(getDevice(topo, path.devices[idx]));
+  // Urządzenie L2 z adresem zarządzającym (SVI, np. Vlan99 przełącznika albo AP) nadaje i odbiera w VLAN-ie tego SVI
+  const mgmtVlan = (idx: number) => {
+    const d = getDevice(topo, path.devices[idx]);
+    return isL3(d) ? undefined : d.interfaces.find((x) => x.mode === 'svi' && x.ip)?.accessVlan;
+  };
+  const last = path.devices.length - 1;
+  const sameSegment = (from: number, to: number) => {
+    for (let j = from; j <= to; j++) if (routes(j)) return false;
+    return true;
+  };
   return kinds.map((k, i) => {
     if (k.kind === 'access') return k.vlan;
     if (k.kind === 'routed') return undefined;
@@ -100,6 +110,14 @@ export function vlansAlongPath(topo: Topology, path: Path): (number | undefined)
       const kj = kinds[j];
       if (kj.kind === 'access') return kj.vlan;
       if (kj.kind === 'routed') break;
+    }
+    if (sameSegment(1, i)) {
+      const v = mgmtVlan(0);
+      if (v !== undefined) return v;
+    }
+    if (sameSegment(i + 1, last - 1)) {
+      const v = mgmtVlan(last);
+      if (v !== undefined) return v;
     }
     return undefined;
   });

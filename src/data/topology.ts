@@ -162,7 +162,7 @@ export const topology: Topology = {
         { name: 'Gi1/0/1', mac: '00:d0:58:aa:01:01', mode: 'trunk', allowedVlans: [20, 99], nativeVlan: 999, description: 'Trunk do SW-BIURO', status: 'up' },
         { name: 'Gi1/0/2', mac: '00:d0:58:aa:01:02', mode: 'trunk', allowedVlans: [30, 99], nativeVlan: 999, description: 'Trunk do SW-KSIEG', status: 'up' },
         // Jeden punkt dostępowy nadaje dwie sieci Wi-Fi (SSID) – każda w swoim VLAN-ie, więc port to trunk
-        { name: 'Gi1/0/3', mac: '00:d0:58:aa:01:03', mode: 'trunk', allowedVlans: [40, 70], nativeVlan: 999, description: 'Trunk do AP-01 (SSID Firma + Firma-Goscie)', status: 'up' },
+        { name: 'Gi1/0/3', mac: '00:d0:58:aa:01:03', mode: 'trunk', allowedVlans: [40, 70, 99], nativeVlan: 99, description: 'Trunk do AP-01 (SSID Firma + Firma-Goscie, zarządzanie AP w natywnym VLAN 99)', status: 'up' },
         { name: 'Gi1/0/4', mac: '00:d0:58:aa:01:04', mode: 'trunk', allowedVlans: [50, 99], nativeVlan: 999, description: 'Trunk do SW-IT', status: 'up' },
         { name: 'Gi1/0/5', mac: '00:d0:58:aa:01:05', mode: 'trunk', allowedVlans: [60, 99], nativeVlan: 999, description: 'Trunk do SW-SPRZED', status: 'up' },
         // Interfejsy SVI – bramy domyślne VLAN-ów
@@ -531,10 +531,12 @@ export const topology: Topology = {
       role: { pl: 'Punkt dostępowy Wi-Fi: sieć dla pracowników i osobna dla gości', en: 'Wi-Fi access point: a staff network and a separate guest network' },
       os: 'Autonomiczny AP (SSID: Firma, Firma-Goscie)',
       interfaces: [
-        // UPROSZCZENIE: AP działa jako most L2 (każdy SSID → swój VLAN); jego adres zarządzający pomijamy.
-        { name: 'Gi0', mac: '00:3a:7d:40:00:01', mode: 'trunk', allowedVlans: [40, 70], nativeVlan: 999, description: 'Trunk do SW-CORE', status: 'up' },
+        // AP działa jako most L2 (każdy SSID → swój VLAN). Sam ma tylko adres zarządzający (BVI1) w natywnym VLAN 99 –
+        // z niego wysyła zapytania RADIUS do NPS na DC01. BVI dziedziczy MAC portu Gi0 (jak w Cisco).
+        { name: 'Gi0', mac: '00:3a:7d:40:00:01', mode: 'trunk', allowedVlans: [40, 70, 99], nativeVlan: 99, description: 'Trunk do SW-CORE', status: 'up' },
         { name: 'Dot11Radio0.70', mac: '00:3a:7d:40:00:03', mode: 'access', accessVlan: 70, description: 'SSID Firma (WPA2-Enterprise, login z AD)', status: 'up' },
         { name: 'Dot11Radio0.40', mac: '00:3a:7d:40:00:02', mode: 'access', accessVlan: 40, description: 'SSID Firma-Goscie (WPA2-PSK)', status: 'up' },
+        { name: 'BVI1', mac: '00:3a:7d:40:00:01', mode: 'svi', accessVlan: 99, ip: { address: '10.10.99.40', prefix: 24, gateway: '10.10.99.1', source: 'static' }, description: 'Adres zarządzający AP (klient RADIUS)', status: 'up' },
       ],
       ssids: ['Firma', 'Firma-Goscie'],
       configRefs: ['ap-ssid'],
