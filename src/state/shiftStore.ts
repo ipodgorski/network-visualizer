@@ -10,6 +10,7 @@ import { tickets } from '../data/tickets';
 import type { LocalizedText, Ticket } from '../types';
 import { useHistory } from './historyStore';
 import { pickWeighted } from './ticketPick';
+import { pickCast } from '../engine/cast';
 
 export type ShiftMode = 'learn' | 'timed';
 
@@ -31,6 +32,8 @@ export interface ShiftTicket {
   uid: number;
   ticketId: string;
   variantId: string;
+  /** Wylosowana osoba zgłaszająca. */
+  castTo?: string;
   arrived: number;
   deadline: number | null;
   status: 'new' | 'open' | 'done';
@@ -77,7 +80,7 @@ function draw(queue: ShiftTicket[], solved: Record<string, number>, at: number, 
   const t = pickWeighted(tickets, solved, busy);
   if (!t) return null;
   const v = t.variants[Math.floor(Math.random() * t.variants.length)];
-  return { uid: uidSeq++, ticketId: t.id, variantId: v.id, arrived: at, deadline: mode === 'timed' ? at + SLA_MIN[t.priority] : null, status: 'new' };
+  return { uid: uidSeq++, ticketId: t.id, variantId: v.id, castTo: pickCast(t), arrived: at, deadline: mode === 'timed' ? at + SLA_MIN[t.priority] : null, status: 'new' };
 }
 
 export const fmtClock = (minutes: number) => {

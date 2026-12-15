@@ -192,7 +192,7 @@ const baseTickets: Ticket[] = [
           protocol: 'KERBEROS', from: 'DC01', to: 'PC-BIURO-02', transport: 'TCP', tcpFlags: 'PSH, ACK',
           src: { ip: '10.10.10.10', port: 88 }, dst: { ip: '10.10.20.102', port: 50211 },
           app: { protocol: 'KERBEROS', summary: { pl: 'AS-REP: TGT dla pnowak', en: 'AS-REP: TGT for pnowak' } },
-          simple: { pl: 'Hasło się zgadza, DC01 wpuszcza Piotra. Jeszcze tylko nowe hasło w telefonie.', en: 'The password matches and DC01 lets Piotr in. Just update the password on the phone.' },
+          simple: { pl: 'Hasło się zgadza, DC01 wpuszcza użytkownika. Jeszcze tylko nowe hasło w telefonie.', en: 'The password matches and DC01 lets Piotr in. Just update the password on the phone.' },
           explanation: { pl: 'Logowanie działa. Na koniec: zaktualizuj hasło w telefonie, inaczej po kilku próbach synchronizacji poczty konto znowu się zablokuje.', en: 'Sign-in works. Finally: update the password on the phone, otherwise mail sync will lock the account again after a few tries.' },
         },
       ],

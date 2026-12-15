@@ -15,6 +15,7 @@ const desk = { via: 'desk' as const };
 export const cloudTickets: Ticket[] = [
   {
     id: 'mfa-new-phone',
+    cast: 'any',
     category: 'm365',
     priority: 'medium',
     level: 1,
@@ -203,6 +204,7 @@ export const cloudTickets: Ticket[] = [
   },
   {
     id: 'windows-update',
+    cast: 'any',
     category: 'software',
     priority: 'low',
     level: 1,

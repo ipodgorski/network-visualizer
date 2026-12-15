@@ -18,6 +18,7 @@ import { useShift } from './shiftStore';
 import { loadJson, pickWeighted, saveJson } from './ticketPick';
 import { describeAction, isPartOfFix, matchFixes, sameAction } from '../engine/actions';
 import { notePenalty, noteScore } from '../engine/notes';
+import { castTicket, pickCast } from '../engine/cast';
 import { GENERIC_CAUSES } from '../data/ticketMeta';
 import { useUi } from './uiStore';
 
@@ -116,7 +117,9 @@ interface HelpdeskState {
   check: (id: string) => void;
   enter: () => void;
   exit: () => void;
-  openTicket: (id: string, variantId?: string, patienceAdj?: number) => void;
+  openTicket: (id: string, variantId?: string, patienceAdj?: number, castTo?: string) => void;
+  /** Wylosowana osoba zgłaszająca (sAMAccountName) – null = jak w treści zgłoszenia. */
+  castTo: string | null;
   backToInbox: () => void;
   run: (line: string) => void;
   showHint: () => void;
@@ -126,7 +129,16 @@ interface HelpdeskState {
 
 export { ticketWeight, pickWeighted } from './ticketPick';
 
-export const getTicket = (id: string | null): Ticket | undefined => tickets.find((t) => t.id === id);
+/**
+ * Zgłoszenie po id – z podmienioną osobą, jeśli to otwarte zgłoszenie ma wylosowaną obsadę.
+ * (useHelpdesk jest tworzony niżej; funkcja wywoływana jest dopiero po inicjalizacji modułu.)
+ */
+export const getTicket = (id: string | null): Ticket | undefined => {
+  const base = tickets.find((t) => t.id === id);
+  if (!base) return undefined;
+  const s = useHelpdesk.getState();
+  return s.ticketId === id ? castTicket(base, s.castTo) : base;
+};
 /** Na którym komputerze i jako kto działa terminal dla danego zgłoszenia. */
 export const terminalOf = (t: Ticket) => t.terminalFrom ?? t.reporter;
 
@@ -312,6 +324,7 @@ export const useHelpdesk = create<HelpdeskState>((set, get) => {
   diagChanges: 0,
   identityVerified: false,
   identityFailed: false,
+  castTo: null,
   note: '',
   setNote: (note) => set({ note }),
   mistakes: [],
@@ -460,8 +473,11 @@ export const useHelpdesk = create<HelpdeskState>((set, get) => {
     useShift.getState().close();
     set({ active: false, phase: 'inbox', ticketId: null, sessionFaults: [] });
   },
-  openTicket: (id, variantId, patienceAdj = 0) => {
-    const t = getTicket(id);
+  openTicket: (id, variantId, patienceAdj = 0, castTo) => {
+    const base = tickets.find((x) => x.id === id);
+    if (!base) return;
+    const who = castTo ?? pickCast(base);
+    const t = castTicket(base, who);
     if (!t) return;
     // Losowanie wariantu – to samo zgłoszenie może mieć różne przyczyny
     const v = t.variants.find((x) => x.id === variantId) ?? t.variants[Math.floor(Math.random() * t.variants.length)];
@@ -469,6 +485,7 @@ export const useHelpdesk = create<HelpdeskState>((set, get) => {
     set({
       phase: 'diagnosing',
       ticketId: id,
+      castTo: who === base.reporter.user ? null : who,
       variantId: v.id,
       startedAt: Date.now(),
       endedAt: 0,

@@ -39,10 +39,22 @@ export const moreTickets: Ticket[] = [
         ),
         idealPath: ['Get-ADUser kwojcik -Properties *', '💬 weryfikacja tożsamości', 'Set-ADAccountPassword -Reset + ChangePasswordAtLogon'],
       },
+      {
+        id: 'impostor',
+        faults: [{ type: 'passwordExpired', user: 'kwojcik' }],
+        impostor: true,
+        correctFix: 'escalate',
+        inShort: t('Dzwoni oszust, który tylko podaje się za zgłaszającą osobę (Katarzyna Wójcik) – wie o urlopie i chce przejąć konto.', 'A fraudster is only pretending to be the reporter (Katarzyna Wójcik) – knows about the holiday and wants to take over the account.'),
+        rootCause: t(
+          'Rozmówca nie zna numeru pracownika, dzwoni z komórki spoza książki adresowej, a pod numerem z książki nikt nie wie o zgłoszeniu. Nie resetujesz hasła – kończysz rozmowę uprzejmie i zgłaszasz próbę socjotechniki do działu bezpieczeństwa.',
+          'The caller does not know the employee number, calls from a mobile not in the directory, and nobody at the directory number knows about the request. Do not reset the password – end the call politely and report the social engineering attempt to security.',
+        ),
+        idealPath: ['🔐 weryfikacja tożsamości – nieudana', 'odmowa resetu hasła', 'eskalacja do bezpieczeństwa'],
+      },
     ],
     questions: [
       { q: t('Jaki dokładnie komunikat widzi Pani na ekranie?', 'What exact message do you see on the screen?'), a: t('„Hasło użytkownika musi zostać zmienione przed zalogowaniem.” Potem pyta o stare i nowe hasło.', '"The user\'s password must be changed before signing in." Then it asks for the old and the new password.') },
-      { q: t('Jak mogę potwierdzić, że rozmawiam właśnie z Panią?', 'How can I confirm I am talking to you?'), a: t('Dzwonię z telefonu biurowego, wewnętrzny 214. Mogę też podać numer pracowniczy, a kierowniczka siedzi obok.', 'I am calling from my desk phone, extension 214. I can also give my employee number, and my manager sits next to me.') },
+      { q: t('Jak mogę potwierdzić, że rozmawiam właśnie z Panią?', 'How can I confirm I am talking to you?'), aByVariant: { impostor: t('Eee… dzwonię z prywatnej komórki, jestem jeszcze w drodze. Proszę szybko, naprawdę nie mam czasu na formalności!', 'Erm… I am calling from my private mobile, still on the road. Please hurry, I really have no time for formalities!') }, a: t('Dzwonię z telefonu biurowego, wewnętrzny 214. Mogę też podać numer pracowniczy, a kierowniczka siedzi obok.', 'I am calling from my desk phone, extension 214. I can also give my employee number, and my manager sits next to me.') },
       { q: t('Czy konto jest zablokowane? Wpisywała Pani wiele razy złe hasło?', 'Is the account locked? Did you type a wrong password many times?'), a: t('Próbowałam może dwa razy, potem od razu zadzwoniłam.', 'Maybe twice, then I called you straight away.') },
     ],
     hints: [
@@ -50,9 +62,10 @@ export const moreTickets: Ticket[] = [
       t('Reset hasła to wrażliwa operacja – zanim go zrobisz, upewnij się, kto dzwoni.', 'A password reset is sensitive – make sure who is calling before you do it.'),
     ],
     fixes: [
-      { id: 'verify-reset', label: t('Potwierdź tożsamość, ustaw hasło tymczasowe i zaznacz „zmień przy następnym logowaniu”', 'Verify identity, set a temporary password and tick "change at next logon"'), command: 'Set-ADAccountPassword kwojcik -Reset; Set-ADUser kwojcik -ChangePasswordAtLogon $true', feedback: t('', '') },
+      { id: 'verify-reset', label: t('Potwierdź tożsamość, ustaw hasło tymczasowe i zaznacz „zmień przy następnym logowaniu”', 'Verify identity, set a temporary password and tick "change at next logon"'), command: 'Set-ADAccountPassword kwojcik -Reset; Set-ADUser kwojcik -ChangePasswordAtLogon $true', feedback: t('', ''), feedbackByVariant: { impostor: t('Tożsamość się nie potwierdziła – reset hasła oddałby konto oszustowi.', 'Identity was not confirmed – a password reset would hand the account to a fraudster.') } },
       { id: 'never-expires', label: t('Ustaw „Hasło nigdy nie wygasa”, żeby problem nie wracał', 'Set "Password never expires" so it does not happen again'), command: 'Set-ADUser kwojcik -PasswordNeverExpires $true', feedback: t('To łamie politykę haseł firmy i nie rozwiązuje problemu – użytkowniczka nadal nie zna starego hasła.', 'It breaks the company password policy and does not solve anything – she still does not know the old password.') },
       { id: 'unlock', label: t('Odblokuj konto', 'Unlock the account'), command: 'Unlock-ADAccount kwojcik', feedback: t('Konto nie jest zablokowane (LockedOut = False). Problemem jest wygasłe hasło.', 'The account is not locked (LockedOut = False). The problem is the expired password.') },
+      { id: 'escalate', label: t('Eskaluj', 'Escalate'), feedback: t('To prawdziwa użytkowniczka po weryfikacji – zresetuj hasło, nie odsyłaj sprawy dalej.', 'This is the real user, verified – reset the password, do not pass it on.'), escalateTo: 'security' },
       { id: 'reset-blind', label: t('Od razu zresetuj hasło i podyktuj nowe przez telefon', 'Reset the password straight away and read the new one over the phone'), command: 'Set-ADAccountPassword kwojcik -Reset', feedback: t('Bez sprawdzenia, kto dzwoni, to prezent dla oszusta (socjotechnika). Najpierw weryfikacja tożsamości, potem hasło tymczasowe do zmiany.', 'Without checking who is calling, this is a gift for a scammer (social engineering). Verify identity first, then a temporary password to change.') },
     ],
     lesson: t('Wygasłe hasło to nie blokada konta. Zanim zresetujesz komuś hasło, zawsze potwierdź, z kim rozmawiasz – to podstawowa ochrona przed socjotechniką.', 'An expired password is not a lockout. Before resetting anyone\'s password, always confirm who you are talking to – it is the basic protection against social engineering.'),
@@ -76,9 +89,17 @@ export const moreTickets: Ticket[] = [
         rootCause: t('Konto ma Enabled = False (procedura bezpieczeństwa przy nieobecności > 30 dni). Hasło i grupy są bez zmian. Wystarczy Enable-ADAccount po potwierdzeniu powrotu u przełożonej.', 'The account has Enabled = False (security procedure for absences > 30 days). Password and groups are unchanged. Enable-ADAccount after the manager confirms the return is enough.'),
         idealPath: ['Get-ADUser jkozlowski', '💬 potwierdzenie u przełożonej', 'Enable-ADAccount jkozlowski'],
       },
+      {
+        id: 'no-confirmation',
+        faults: [{ type: 'accountDisabled', user: 'jkozlowski' }],
+        correctFix: 'ask-manager',
+        inShort: t('Konto wyłączono na czas nieobecności, ale nikt nie potwierdził powrotu – nie wiadomo, czy można je włączyć.', 'The account was disabled for the absence, but nobody confirmed the return – it is unclear whether it may be enabled.'),
+        rootCause: t('Enabled = False, a w skrzynce Help Desku nie ma potwierdzenia od przełożonej ani kadr. Konto mogło zostać wyłączone także z innego powodu (np. koniec umowy). Najpierw potwierdzenie u przełożonej, potem włączenie.', 'Enabled = False, and the Help Desk mailbox has no confirmation from the manager or HR. The account may have been disabled for another reason (e.g. contract end). Confirm with the manager first, then enable.'),
+        idealPath: ['Get-ADUser jkozlowski', '💬 czy przełożona zgłosiła powrót', 'prośba o potwierdzenie do przełożonej'],
+      },
     ],
     questions: [
-      { q: t('Czy przełożona zgłaszała do IT Pana powrót?', 'Did your manager tell IT that you are back?'), a: t('Tak, Agnieszka Woźniak wysłała wczoraj maila na helpdesk, że wracam od dziś.', 'Yes, Agnieszka Woźniak emailed the helpdesk yesterday that I am back today.') },
+      { q: t('Czy przełożona zgłaszała do IT Pana powrót?', 'Did your manager tell IT that you are back?'), a: t('Tak, moja przełożona wysłała wczoraj maila na helpdesk, że wracam od dziś.', 'Yes, my manager emailed the helpdesk yesterday that I am back today.'), aByVariant: { 'no-confirmation': t('Hmm… nie wiem. Myślałem, że kadry same dadzą znać.', 'Hmm… I do not know. I thought HR would let you know.') } },
       { q: t('Czy pamięta Pan hasło?', 'Do you remember your password?'), a: t('Tak, zapisałem… to znaczy, pamiętam.', 'Yes, I wrote it… I mean, I remember it.') },
     ],
     hints: [
@@ -86,7 +107,8 @@ export const moreTickets: Ticket[] = [
       t('Search-ADAccount -AccountDisabled pokaże wszystkie wyłączone konta.', 'Search-ADAccount -AccountDisabled lists all disabled accounts.'),
     ],
     fixes: [
-      { id: 'enable', label: t('Potwierdź zgłoszenie od przełożonej i włącz konto', 'Confirm the manager\'s request and enable the account'), command: 'Enable-ADAccount jkozlowski', feedback: t('', '') },
+      { id: 'enable', label: t('Potwierdź zgłoszenie od przełożonej i włącz konto', 'Confirm the manager\'s request and enable the account'), command: 'Enable-ADAccount jkozlowski', feedback: t('', ''), feedbackByVariant: { 'no-confirmation': t('Nikt nie potwierdził powrotu. Konto mogło zostać wyłączone celowo (np. koniec umowy) – najpierw potwierdzenie.', 'Nobody confirmed the return. The account may have been disabled on purpose (e.g. contract end) – confirm first.') } },
+      { id: 'ask-manager', via: 'decision', label: t('Poproś przełożoną o potwierdzenie powrotu, włącz konto po potwierdzeniu', 'Ask the manager to confirm the return, enable the account once confirmed'), command: '—', feedback: t('', ''), feedbackByVariant: { disabled: t('Potwierdzenie już jest – przełożona wysłała wczoraj maila. Możesz włączyć konto.', 'The confirmation is already there – the manager emailed yesterday. You can enable the account.') } },
       { id: 'unlock', label: t('Odblokuj konto', 'Unlock the account'), command: 'Unlock-ADAccount jkozlowski', feedback: t('Wyłączone i zablokowane to dwie różne rzeczy. Konto nie jest zablokowane, tylko wyłączone.', 'Disabled and locked out are two different things. The account is disabled, not locked.') },
       { id: 'new-account', label: t('Załóż nowe konto', 'Create a new account'), command: 'New-ADUser jkozlowski2 …', feedback: t('Nowe konto nie ma jego plików, grup, skrzynki ani historii. Stare konto wystarczy włączyć.', 'A new account has none of his files, groups, mailbox or history. The old one just needs to be enabled.') },
       { id: 'reset', label: t('Zresetuj hasło', 'Reset the password'), command: 'Set-ADAccountPassword jkozlowski -Reset', feedback: t('Z nowym hasłem konto nadal jest wyłączone.', 'With a new password the account is still disabled.') },

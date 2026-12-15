@@ -7,6 +7,7 @@ import { PhoneIncoming, PhoneOff, Ticket as TicketIcon, PhoneCall, CheckCircle2,
 import { useEffect, useRef, useState } from 'react';
 import { activeDirectory } from '../../data/activeDirectory';
 import { QUICK_CALLS } from '../../data/quickCalls';
+import { castTicket } from '../../engine/cast';
 import { tickets } from '../../data/tickets';
 import { useT } from '../../i18n/useT';
 import { useHelpdesk } from '../../state/helpdeskStore';
@@ -194,7 +195,7 @@ export function ShiftQueue() {
     s.setCurrent(q.uid);
     // Czekał długo w kolejce? Rozmówca jest już trochę zniecierpliwiony.
     const waited = s.mode === 'timed' ? Math.max(0, s.minutes - q.arrived) : 0;
-    hd.openTicket(q.ticketId, q.variantId, Math.round(waited / 6) * PATIENCE.perTenSeconds);
+    hd.openTicket(q.ticketId, q.variantId, Math.round(waited / 6) * PATIENCE.perTenSeconds, q.castTo);
   };
   return (
     <div className="space-y-3">
@@ -223,7 +224,7 @@ export function ShiftQueue() {
         {pending.length === 0 && <p className="text-xs text-slate-500">{x.empty}</p>}
         <ul className="space-y-2">
           {pending.map((q) => {
-            const tk = tickets.find((t) => t.id === q.ticketId)!;
+            const tk = castTicket(tickets.find((t) => t.id === q.ticketId)!, q.castTo);
             return (
               <li key={q.uid}>
                 <button onClick={() => openQ(q)} className="group w-full rounded-xl border border-ink-600 bg-ink-850 p-3 text-left transition-colors hover:border-accent/60 hover:bg-ink-800">

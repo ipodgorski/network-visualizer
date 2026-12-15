@@ -75,7 +75,7 @@ describe('polecenia naprawcze w terminalu', () => {
 });
 
 describe('przebieg zgłoszenia: diagnoza, tożsamość, naprawa', () => {
-  beforeEach(() => useHelpdesk.getState().openTicket('account-locked', 'lockout'));
+  beforeEach(() => useHelpdesk.getState().openTicket('account-locked', 'lockout', 0, 'pnowak'));
 
   it('bez diagnozy symulator nie pozwala nic zmienić', () => {
     const lines = useHelpdesk.getState().doAction('ad.unlock:pnowak');

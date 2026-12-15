@@ -66,6 +66,7 @@ export const TICKET_META: Record<string, TicketMeta> = {
     wrongCauses: [t('Serwer plików FS01 nie działa.', 'File server FS01 is down.'), t('Konto jest w złym OU, więc GPO nie mapuje dysku.', 'The account is in the wrong OU, so the GPO does not map the drive.')],
   },
   'account-locked': {
+    cast: 'any',
     level: 1,
     kb: ['password-reset', 'identity'],
     fixes: {
@@ -88,6 +89,7 @@ export const TICKET_META: Record<string, TicketMeta> = {
     wrongCauses: [t('Uszkodzony kabel sieciowy przy biurku.', 'A damaged network cable at the desk.')],
   },
   'password-expired': {
+    cast: 'any',
     level: 1,
     kb: ['password-reset', 'identity'],
     fixes: {
@@ -99,6 +101,7 @@ export const TICKET_META: Record<string, TicketMeta> = {
     wrongCauses: [t('Konto zostało zablokowane po złych hasłach.', 'The account was locked after wrong passwords.'), t('Komputer stracił połączenie z domeną.', 'The PC lost its connection to the domain.')],
   },
   'account-disabled': {
+    cast: 'any',
     level: 1,
     kb: ['account-states'],
     fixes: {
@@ -183,12 +186,14 @@ export const TICKET_META: Record<string, TicketMeta> = {
     wrongCauses: [t('Serwer DHCP przestał działać.', 'The DHCP server stopped working.')],
   },
   'monitor-black': {
+    cast: 'any',
     level: 1,
     kb: ['hardware-first-steps'],
     fixes: { reseat: desk, input: desk, 'power-button': desk, driver: decision, 'replace-pc': decision },
     wrongCauses: [t('Komputer się zepsuł i nie startuje.', 'The PC is broken and does not start.')],
   },
   'mouse-dead': {
+    cast: 'any',
     level: 1,
     kb: ['hardware-first-steps'],
     fixes: { battery: desk, receiver: desk, 'disable-gpo': decision, driver: decision },
@@ -213,12 +218,14 @@ export const TICKET_META: Record<string, TicketMeta> = {
     wrongCauses: [t('Zepsuty sterownik drukarki.', 'A broken printer driver.')],
   },
   'disk-full': {
+    cast: 'any',
     level: 2,
     kb: ['disk-space'],
     fixes: { cleanup: { actions: one('pc.movevideos:PC-BIURO-02'), via: 'desktop' }, 'cleanmgr-only': { actions: one('pc.cleanmgr:PC-BIURO-02'), via: 'desktop' }, ram: decision, reinstall: decision, winsxs: { actions: one('pc.delwinsxs:PC-BIURO-02'), via: 'terminal' } },
     wrongCauses: [t('Za mało pamięci RAM.', 'Not enough RAM.'), t('Wirus spowalnia komputer.', 'A virus slows the PC down.')],
   },
   'install-software': {
+    cast: 'any',
     level: 1,
     kb: ['software-requests'],
     fixes: { approved: decision, 'give-password': decision, 'local-admin': { actions: one('pc.localadmin:PC-BIURO-01:*'), via: 'terminal' }, 'install-unknown': decision },
