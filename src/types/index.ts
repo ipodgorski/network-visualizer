@@ -389,6 +389,8 @@ export interface TicketVariant {
   rootCause: LocalizedText;
   /** Idealna ścieżka diagnozy – pokazywana w podsumowaniu. */
   idealPath: string[];
+  /** Dzwoni ktoś, kto się podszywa – weryfikacja tożsamości się nie uda. */
+  impostor?: boolean;
 }
 
 export type TicketCategory = 'ad' | 'network' | 'hardware' | 'printer' | 'software' | 'security' | 'm365' | 'remote';

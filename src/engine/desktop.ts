@@ -1,13 +1,13 @@
 /**
  * Stan pulpitu Windows komputera zgłaszającego – liczony z tej samej topologii i AD co terminal.
  * Dzięki temu pulpit, terminal i mapa zawsze pokazują to samo: odłączony kabel, wygasłe hasło, pełny dysk…
- * UPROSZCZENIE: to podgląd (tylko do odczytu); naprawę wybiera się w panelu „Naprawa”.
+ * UPROSZCZENIE: zmiany na pulpicie (IP, DNS, usługi…) są akcjami sprawdzanymi przez tryb Help Desk – stan zmienia się dopiero, gdy naprawią zgłoszenie.
  */
 import { findUser, gposFor } from './ad';
 import { canLocateDc, hostL2, reachIp, resolve, shareAccess } from './diagnostics';
 import { prefixToMask } from './ip';
 import { getDevice, primaryIface } from './network';
-import type { ActiveDirectory, DeviceId, LocalizedText, Topology } from '../types';
+import type { ActiveDirectory, DeviceId, Fault, LocalizedText, Topology } from '../types';
 
 export interface Mail {
   from: string;
@@ -28,6 +28,25 @@ export interface DeskOverride {
   folders?: [string, number][];
   /** Na monitorze użytkownika nie ma obrazu (zdalnie pulpit działa normalnie). */
   localScreenDark?: boolean;
+  /** Użytkownik pracuje z domu – pulpitu zdalnego nie ma. */
+  offsite?: boolean;
+  camera?: 'ok' | 'shutter' | 'privacy' | 'virtual';
+  onedrive?: 'ok' | 'signedout' | 'longpath';
+  updatePendingReboot?: boolean;
+}
+
+/** Awarie typu 'flag' dotyczące komputera → dodatki pulpitu (kamera, OneDrive, aktualizacje, praca z domu). */
+export function flagOverrides(faults: Fault[], host: DeviceId): DeskOverride {
+  const has = (key: string) => faults.some((f) => f.type === 'flag' && f.key === key && f.target === host);
+  const ov: DeskOverride = {};
+  if (has('offsite')) ov.offsite = true;
+  if (has('camShutter')) ov.camera = 'shutter';
+  if (has('camPrivacy')) ov.camera = 'privacy';
+  if (has('teamsWrongCam')) ov.camera = 'virtual';
+  if (has('odSignedOut')) ov.onedrive = 'signedout';
+  if (has('odPathTooLong')) ov.onedrive = 'longpath';
+  if (has('updatePendingReboot')) ov.updatePendingReboot = true;
+  return ov;
 }
 
 export interface DesktopState {
@@ -59,6 +78,10 @@ export interface DesktopState {
   popups: LocalizedText[];
   perf: { cpu: number; ram: number; disk: number };
   localScreenDark: boolean;
+  offsite: boolean;
+  camera: 'ok' | 'shutter' | 'privacy' | 'virtual';
+  onedrive: 'ok' | 'signedout' | 'longpath';
+  update: 'ok' | 'reboot' | 'error';
 }
 
 const T = (pl: string, en: string): LocalizedText => ({ pl, en });
@@ -125,6 +148,10 @@ export function desktopState(topo: Topology, ad: ActiveDirectory, host: DeviceId
   const popups = [...(ov.popups ?? [])];
   if (free < 2) popups.push(T('Za mało miejsca na dysku. Brakuje miejsca na dysku Windows (C:).', 'Low disk space. You are running out of disk space on Windows (C:).'));
   if (power === 'on' && !connected) popups.push(laptop ? T('Brak połączenia z Wi-Fi.', 'Not connected to Wi-Fi.') : T('Kabel sieciowy jest odłączony.', 'A network cable is unplugged.'));
+  const update: DesktopState['update'] = services.some((s) => s.name === 'wuauserv' && !s.running) ? 'error' : ov.updatePendingReboot ? 'reboot' : 'ok';
+  if (update === 'error') popups.push(T('Nie udało się zainstalować aktualizacji. Spróbujemy ponownie później.', 'Updates failed to install. We will try again later.'));
+  if (update === 'reboot') popups.push(T('Twoje urządzenie wymaga ponownego uruchomienia, aby zainstalować aktualizacje.', 'Your device needs a restart to install updates.'));
+  if (ov.onedrive && ov.onedrive !== 'ok') popups.push(ov.onedrive === 'signedout' ? T('OneDrive: zaloguj się, aby synchronizować pliki.', 'OneDrive: sign in to sync your files.') : T('OneDrive: nie można przekazać 1 pliku.', "OneDrive: can't upload 1 file."));
 
   return {
     host,
@@ -159,5 +186,9 @@ export function desktopState(topo: Topology, ad: ActiveDirectory, host: DeviceId
     popups,
     perf: { cpu: 7, ram: 46, disk: free < 2 ? 100 : 3 },
     localScreenDark: !!ov.localScreenDark,
+    offsite: !!ov.offsite,
+    camera: ov.camera ?? 'ok',
+    onedrive: ov.onedrive ?? 'ok',
+    update,
   };
 }

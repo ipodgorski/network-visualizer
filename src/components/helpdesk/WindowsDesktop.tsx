@@ -7,20 +7,20 @@
  * UPROSZCZENIE: zmiana, która nie naprawia zgłoszenia, nie zmienia wyglądu pulpitu (symulator tylko ją zapisuje).
  */
 import { AnimatePresence, motion } from 'framer-motion';
-import { Cable, Folder, Footprints, MonitorSmartphone, TriangleAlert, User, Wifi, WifiOff, X as XIcon } from 'lucide-react';
+import { Cable, Cloud, CloudOff, Folder, Footprints, House, MonitorSmartphone, TriangleAlert, User, VideoOff, Wifi, WifiOff, X as XIcon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
 import { activeDirectory } from '../../data/activeDirectory';
 import { DESK_SCENES } from '../../data/desktopScenes';
 import { topology } from '../../data/topology';
 import { deriveAd } from '../../engine/ad';
-import { desktopState, type DesktopState } from '../../engine/desktop';
+import { desktopState, flagOverrides, type DesktopState } from '../../engine/desktop';
 import { deriveTopology } from '../../engine/network';
 import type { Line } from '../../engine/terminal';
 import { useT } from '../../i18n/useT';
 import { activeFaults, getTicket, useHelpdesk } from '../../state/helpdeskStore';
 import { fmtClock, useShift } from '../../state/shiftStore';
 
-type App = 'explorer' | 'taskmgr' | 'settings' | 'printers' | 'mail' | 'recycle';
+type App = 'explorer' | 'taskmgr' | 'settings' | 'printers' | 'mail' | 'recycle' | 'teams' | 'onedrive';
 
 const TXT = {
   pl: {
@@ -44,7 +44,30 @@ const TXT = {
     moveSrv: 'Przenieś na dysk działu (\\\\FS01)',
     off: 'Ekran jest czarny, diody komputera nie świecą. Komputer nie reaguje.',
     darkLocal: 'Zdalnie obraz działa, ale u użytkownika monitor jest czarny. Problem jest między komputerem a monitorem.',
-    apps: { explorer: 'Ten komputer', taskmgr: 'Menedżer zadań', settings: 'Ustawienia', printers: 'Drukarki i skanery', mail: 'Poczta', recycle: 'Kosz' } as Record<App, string>,
+    apps: { explorer: 'Ten komputer', taskmgr: 'Menedżer zadań', settings: 'Ustawienia', printers: 'Drukarki i skanery', mail: 'Poczta', recycle: 'Kosz', teams: 'Microsoft Teams', onedrive: 'OneDrive' } as Record<App, string>,
+    offsite: 'Użytkownik pracuje z domu na laptopie – poza siecią firmy. Pulpitu zdalnego nie ma: pomagasz przez telefon, a konto i logowania sprawdzasz w portalu Microsoft 365.',
+    privacy: 'Prywatność',
+    update: 'Windows Update',
+    camAccess: 'Zezwalaj aplikacjom na dostęp do kamery',
+    swOn: 'Włączone',
+    swOff: 'Wyłączone',
+    upToDate: 'Masz aktualne oprogramowanie',
+    needReboot: 'Wymagane ponowne uruchomienie',
+    needRebootTxt: 'Aktualizacje zabezpieczeń są pobrane. Uruchom ponownie, aby dokończyć instalację.',
+    rebootNow: 'Uruchom ponownie teraz',
+    updErr: 'Wystąpiły problemy z instalowaniem aktualizacji (0x80070422)',
+    retry: 'Ponów próbę',
+    lastCheck: 'Ostatnie sprawdzenie: dzisiaj, 07:30',
+    camera: 'Kamera',
+    preview: 'Podgląd',
+    camUsb: 'Kamera USB HD',
+    camVirtual: 'Wirtualna kamera (rejestrator ekranu)',
+    teamsDevices: 'Urządzenia',
+    odOk: 'Pliki są aktualne',
+    odSignedOut: 'Zaloguj się, aby synchronizować pliki',
+    odSignIn: 'Zaloguj się',
+    odLong: 'Nie można przekazać 1 pliku – ścieżka jest za długa',
+    odShorten: 'Skróć nazwy folderów',
     free: 'wolne z',
     netDrives: 'Lokalizacje sieciowe',
     devices: 'Urządzenia i dyski',
@@ -114,7 +137,30 @@ const TXT = {
     moveSrv: 'Move to department drive (\\\\FS01)',
     off: 'The screen is black, PC lights are off. The computer does not respond.',
     darkLocal: "Remotely the picture is fine, but the user's monitor is black. The problem is between the PC and the monitor.",
-    apps: { explorer: 'This PC', taskmgr: 'Task Manager', settings: 'Settings', printers: 'Printers & scanners', mail: 'Mail', recycle: 'Recycle Bin' } as Record<App, string>,
+    apps: { explorer: 'This PC', taskmgr: 'Task Manager', settings: 'Settings', printers: 'Printers & scanners', mail: 'Mail', recycle: 'Recycle Bin', teams: 'Microsoft Teams', onedrive: 'OneDrive' } as Record<App, string>,
+    offsite: 'The user works from home on a laptop – outside the company network. There is no remote desktop: help over the phone and check the account and sign-ins in the Microsoft 365 portal.',
+    privacy: 'Privacy',
+    update: 'Windows Update',
+    camAccess: 'Let apps access your camera',
+    swOn: 'On',
+    swOff: 'Off',
+    upToDate: "You're up to date",
+    needReboot: 'Restart required',
+    needRebootTxt: 'Security updates are downloaded. Restart to finish installing.',
+    rebootNow: 'Restart now',
+    updErr: 'There were problems installing updates (0x80070422)',
+    retry: 'Retry',
+    lastCheck: 'Last checked: today, 07:30',
+    camera: 'Camera',
+    preview: 'Preview',
+    camUsb: 'USB HD Camera',
+    camVirtual: 'Virtual camera (screen recorder)',
+    teamsDevices: 'Devices',
+    odOk: 'Your files are up to date',
+    odSignedOut: 'Sign in to sync your files',
+    odSignIn: 'Sign in',
+    odLong: "Can't upload 1 file – the path is too long",
+    odShorten: 'Shorten folder names',
     free: 'free of',
     netDrives: 'Network locations',
     devices: 'Devices and drives',
@@ -176,6 +222,8 @@ const ICONS: Record<App, ReactNode> = {
   printers: <svg viewBox="0 0 24 24" className="h-full w-full"><rect x="6" y="3" width="12" height="6" fill="#e2e8f0" /><rect x="3" y="9" width="18" height="8" rx="1.5" fill="#475569" /><rect x="6" y="14" width="12" height="7" fill="#f8fafc" /></svg>,
   mail: <svg viewBox="0 0 24 24" className="h-full w-full"><rect x="2" y="5" width="20" height="14" rx="2" fill="#2563eb" /><path d="M3 7 L12 13 L21 7" stroke="#bfdbfe" strokeWidth="1.6" fill="none" /></svg>,
   recycle: <svg viewBox="0 0 24 24" className="h-full w-full"><path d="M6 7 H18 L17 21 H7 Z" fill="#cbd5e1" /><rect x="5" y="4" width="14" height="2.5" rx="1" fill="#94a3b8" /></svg>,
+  teams: <svg viewBox="0 0 24 24" className="h-full w-full"><rect x="3" y="5" width="13" height="14" rx="2" fill="#5b5fc7" /><path d="M6.5 9 H12.5 M9.5 9 V16" stroke="#fff" strokeWidth="1.8" /><circle cx="19" cy="8" r="2.4" fill="#7b83eb" /><rect x="16.5" y="11" width="5" height="7" rx="2" fill="#7b83eb" /></svg>,
+  onedrive: <svg viewBox="0 0 24 24" className="h-full w-full"><path d="M6 18 H19 A3.5 3.5 0 0 0 19 11 A5.5 5.5 0 0 0 8.5 9.5 A4.3 4.3 0 0 0 6 18 Z" fill="#0f78d4" /></svg>,
 };
 
 const Bar = ({ pct, danger }: { pct: number; danger?: boolean }) => (
@@ -392,17 +440,19 @@ function NetEdit({ d, x, act, dnsManual, onClose }: { d: DesktopState; x: Tx; ac
 }
 
 function Settings({ d, x, act, dnsManual }: { d: DesktopState; x: Tx; act: Act; dnsManual: boolean }) {
-  const [page, setPage] = useState<'net' | 'display'>('net');
+  const [page, setPage] = useState<'net' | 'display' | 'privacy' | 'update'>(d.update !== 'ok' ? 'update' : 'net');
   const [editing, setEditing] = useState(false);
   const [disp, setDisp] = useState<string>(d.display);
+  const [camOn, setCamOn] = useState(d.camera !== 'privacy');
+  const pages = { net: x.network, display: x.display, privacy: x.privacy, update: x.update };
   const n = d.net;
   const status = !n.connected ? x.notConnected : n.internet ? x.connected : x.noInternet;
   return (
     <div className="flex text-[12px]">
       <nav className="w-32 shrink-0 space-y-0.5 border-r border-slate-300 p-2">
-        {(['net', 'display'] as const).map((k) => (
+        {(['net', 'display', 'privacy', 'update'] as const).map((k) => (
           <button key={k} onClick={() => setPage(k)} className={`block w-full rounded px-2 py-1 text-left ${page === k ? 'bg-sky-100 font-semibold' : 'hover:bg-slate-200'}`}>
-            {k === 'net' ? x.network : x.display}
+            {pages[k]}
           </button>
         ))}
       </nav>
@@ -439,6 +489,47 @@ function Settings({ d, x, act, dnsManual }: { d: DesktopState; x: Tx; act: Act; 
                 </>
               ))}
           </>
+        ) : page === 'privacy' ? (
+          <>
+            <div className="font-semibold">{x.camera}</div>
+            <label className="flex items-center justify-between gap-3 rounded border border-slate-300 p-2">
+              <span>{x.camAccess}</span>
+              <button
+                role="switch"
+                aria-checked={camOn}
+                onClick={() => {
+                  if (!camOn) act(`pc.camera:${d.host}`);
+                  setCamOn(!camOn);
+                }}
+                className={`relative h-5 w-9 rounded-full transition-colors ${camOn ? 'bg-sky-600' : 'bg-slate-400'}`}
+              >
+                <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all ${camOn ? 'left-4' : 'left-0.5'}`} />
+              </button>
+            </label>
+            <p className="text-slate-500">{camOn ? x.swOn : x.swOff}</p>
+          </>
+        ) : page === 'update' ? (
+          <div className="space-y-2">
+            {d.update === 'ok' && <p className="font-semibold text-emerald-700">✓ {x.upToDate}</p>}
+            {d.update === 'reboot' && (
+              <>
+                <p className="font-semibold text-amber-700">{x.needReboot}</p>
+                <p className="text-slate-600">{x.needRebootTxt}</p>
+                <button onClick={() => act(`pc.restart:${d.host}`)} className="rounded bg-sky-600 px-3 py-1 text-white hover:bg-sky-700">
+                  {x.rebootNow}
+                </button>
+              </>
+            )}
+            {d.update === 'error' && (
+              <>
+                <p className="font-semibold text-red-700">{x.updErr}</p>
+                <button onClick={() => act(`pc.update:${d.host}`)} className={btnCls}>
+                  {x.retry}
+                </button>
+              </>
+            )}
+            <p className="text-[11px] text-slate-500">{x.lastCheck}</p>
+          </div>
         ) : (
           <>
             <div className="flex items-end justify-center gap-2 py-2">
@@ -467,6 +558,77 @@ function Settings({ d, x, act, dnsManual }: { d: DesktopState; x: Tx; act: Act; 
           </>
         )}
       </div>
+    </div>
+  );
+}
+
+function Teams({ d, x, act }: { d: DesktopState; x: Tx; act: Act }) {
+  const [dev, setDev] = useState(d.camera === 'virtual' ? 'VIRTUAL' : 'USB');
+  const black = d.camera === 'shutter' || d.camera === 'privacy' || dev === 'VIRTUAL';
+  return (
+    <div className="space-y-2 bg-white p-3 text-[12px]">
+      <div className="font-semibold">{x.teamsDevices}</div>
+      <label className="block">
+        <span className="text-slate-500">{x.camera}</span>
+        <select
+          value={dev}
+          onChange={(e) => {
+            setDev(e.target.value);
+            act(`teams.cam:${e.target.value}`);
+          }}
+          className="mt-0.5 block w-full rounded border border-slate-400 bg-white px-1.5 py-1"
+        >
+          <option value="USB">{x.camUsb}</option>
+          <option value="VIRTUAL">{x.camVirtual}</option>
+        </select>
+      </label>
+      <div className="text-slate-500">{x.preview}</div>
+      <div className="grid h-28 place-items-center overflow-hidden rounded bg-slate-900">
+        {black ? (
+          <VideoOff size={26} className="text-slate-500" />
+        ) : (
+          <svg viewBox="0 0 120 80" className="h-full w-full">
+            <rect width="120" height="80" fill="#334155" />
+            <circle cx="60" cy="34" r="13" fill="#cbd5e1" />
+            <path d="M34 80 C36 58 84 58 86 80 Z" fill="#cbd5e1" />
+          </svg>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function OneDrive({ d, x, act }: { d: DesktopState; x: Tx; act: Act }) {
+  return (
+    <div className="space-y-2 bg-white p-3 text-[12px]">
+      {d.onedrive === 'ok' && (
+        <p className="flex items-center gap-1.5 font-semibold text-emerald-700">
+          <Cloud size={15} /> {x.odOk}
+        </p>
+      )}
+      {d.onedrive === 'signedout' && (
+        <>
+          <p className="flex items-center gap-1.5 font-semibold text-red-700">
+            <CloudOff size={15} /> {x.odSignedOut}
+          </p>
+          <button onClick={() => act(`od.signin:${d.host}`)} className="rounded bg-sky-600 px-3 py-1 text-white hover:bg-sky-700">
+            {x.odSignIn}
+          </button>
+        </>
+      )}
+      {d.onedrive === 'longpath' && (
+        <>
+          <p className="flex items-center gap-1.5 font-semibold text-red-700">
+            <CloudOff size={15} /> {x.odLong}
+          </p>
+          <p className="break-all rounded bg-slate-100 p-1.5 font-mono text-[10.5px] text-slate-600">
+            C:\Users\{d.user}\OneDrive - Firma\Księgowość\2026\Klienci\Rozliczenia roczne\Korekty i uzgodnienia z kontrahentami\Archiwum korespondencji\Faktura korygująca nr 145_2026 do faktury 98_2026 – wersja ostateczna po uwagach.xlsx
+          </p>
+          <button onClick={() => act(`od.shortpath:${d.host}`)} className={btnCls}>
+            {x.odShorten}
+          </button>
+        </>
+      )}
     </div>
   );
 }
@@ -544,7 +706,8 @@ export function WindowsDesktop() {
     if (!ticket) return null;
     const topo = deriveTopology(topology, faults);
     const ad = deriveAd(activeDirectory, faults);
-    return desktopState(topo, ad, ticket.reporter.device, ticket.reporter.user, DESK_SCENES[ticket.id]?.(hd.variantId ?? '') ?? {});
+    const ov = { ...(DESK_SCENES[ticket.id]?.(hd.variantId ?? '') ?? {}), ...flagOverrides(faults, ticket.reporter.device) };
+    return desktopState(topo, ad, ticket.reporter.device, ticket.reporter.user, ov);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ticket, hd.variantId, JSON.stringify(faults)]);
   const [wins, setWins] = useState<Win[]>([]);
@@ -596,7 +759,7 @@ export function WindowsDesktop() {
     setWins((ws) => ws.map((w) => (w.app === g.app ? { ...w, x: nx, y: ny } : w)));
   };
   const clock = shift.mode === 'timed' ? fmtClock(shift.minutes) : new Date().toLocaleTimeString(lang === 'pl' ? 'pl-PL' : 'en-GB', { hour: '2-digit', minute: '2-digit' });
-  const apps: App[] = ['explorer', 'recycle', 'mail', 'settings', 'taskmgr', 'printers'];
+  const apps: App[] = ['explorer', 'recycle', 'mail', 'teams', 'onedrive', 'settings', 'taskmgr', 'printers'];
 
   const header = (
     <div className="absolute inset-x-0 top-0 z-[60] flex items-center justify-between gap-2 bg-black/55 px-2.5 py-1 text-[11px] text-slate-200 backdrop-blur">
@@ -607,6 +770,19 @@ export function WindowsDesktop() {
       <span className="hidden shrink-0 text-slate-400 sm:inline">{x.readOnly}</span>
     </div>
   );
+
+  if (d.offsite) {
+    return (
+      <div className="relative h-full overflow-hidden rounded-xl border border-ink-600 bg-ink-950">
+        <div className="grid h-full place-items-center px-6 text-center">
+          <div className="max-w-md space-y-2">
+            <House size={30} className="mx-auto text-sky-300" />
+            <p className="text-sm leading-relaxed text-slate-300">{x.offsite}</p>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (d.power === 'off') {
     return (
@@ -687,6 +863,8 @@ export function WindowsDesktop() {
                   {w.app === 'printers' && <Printers d={d} x={x} />}
                   {w.app === 'mail' && <Mail d={d} x={x} lt={lt} />}
                   {w.app === 'recycle' && <p className="bg-white p-4 text-[12px] text-slate-500">{x.empty}</p>}
+                  {w.app === 'teams' && <Teams d={d} x={x} act={act} />}
+                  {w.app === 'onedrive' && <OneDrive d={d} x={x} act={act} />}
                 </div>
               </div>
             ))}
@@ -758,6 +936,9 @@ export function WindowsDesktop() {
             </button>
           ))}
         </div>
+        <button onClick={() => open('onedrive')} title="OneDrive" className={d.onedrive === 'ok' ? 'text-slate-300' : 'text-red-400'}>
+          {d.onedrive === 'ok' ? <Cloud size={14} /> : <CloudOff size={14} />}
+        </button>
         <span title={d.net.connected ? (d.net.internet ? x.connected : x.noInternet) : x.notConnected} className={!d.net.connected ? 'text-red-400' : d.net.internet ? 'text-slate-200' : 'text-amber-400'}>
           {!d.net.connected ? <WifiOff size={14} /> : d.laptop ? <Wifi size={14} /> : <Cable size={14} />}
         </span>

@@ -5,15 +5,17 @@
  * reset konta komputera. Każda czynność to „akcja”, którą tryb Help Desk sprawdza tak samo jak polecenie w terminalu.
  * UPROSZCZENIE: prawdziwa konsola ma dziesiątki zakładek; tu są tylko pola przydatne w Help Desku.
  */
-import { Copy, KeyRound, LockOpen, MonitorCog, Move, Power, Trash2, UserPlus, Users } from 'lucide-react';
+import { BookOpen, Cloud, Copy, KeyRound, LockOpen, Monitor, MonitorCog, Move, Power, SquareTerminal, Trash2, UserPlus, Users, type LucideIcon } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { activeDirectory } from '../../data/activeDirectory';
 import { topology } from '../../data/topology';
 import { deriveAd } from '../../engine/ad';
 import type { Line } from '../../engine/terminal';
 import { useT } from '../../i18n/useT';
-import { activeFaults, useHelpdesk } from '../../state/helpdeskStore';
+import { activeFaults, useHelpdesk, type ConsoleTab } from '../../state/helpdeskStore';
 import type { AdUser } from '../../types';
+import { KnowledgeBase } from './KnowledgeBase';
+import { M365Portal } from './M365Portal';
 import { WindowsDesktop } from './WindowsDesktop';
 
 const TXT = {
@@ -373,29 +375,38 @@ export function AducConsole() {
   );
 }
 
-/** Dolny dok trybu Help Desk: zakładki „Terminal” i „Konsola AD”. */
+/** Dolny dok trybu Help Desk: terminal, pulpit użytkownika, konsola AD, portal Microsoft 365, baza wiedzy. */
 export function ConsoleTabs({ children }: { children: ReactNode }) {
   const { lang } = useT();
   const tab = useHelpdesk((s) => s.consoleTab);
   const setTab = useHelpdesk((s) => s.setConsoleTab);
-  const labels = { terminal: 'Terminal (PowerShell / ssh)', aduc: lang === 'en' ? 'AD Users and Computers' : 'Użytkownicy i komputery AD', desktop: lang === 'en' ? "User's desktop" : 'Pulpit użytkownika' };
+  const en = lang === 'en';
+  const tabs: [ConsoleTab, string, LucideIcon][] = [
+    ['terminal', 'Terminal', SquareTerminal],
+    ['desktop', en ? "User's desktop" : 'Pulpit użytkownika', Monitor],
+    ['aduc', en ? 'AD Users and Computers' : 'Konsola AD', Users],
+    ['portal', en ? 'Microsoft 365 portal' : 'Portal Microsoft 365', Cloud],
+    ['kb', en ? 'Knowledge base' : 'Baza wiedzy', BookOpen],
+  ];
   const deskKey = useHelpdesk((s) => `${s.ticketId}-${s.variantId}-${s.startedAt}`);
   return (
     <div className="flex h-full flex-col gap-1.5">
-      <div className="flex gap-1" role="tablist">
-        {(['terminal', 'desktop', 'aduc'] as const).map((k) => (
+      <div className="scrollbar-thin flex gap-1 overflow-x-auto" role="tablist">
+        {tabs.map(([k, label, Icon]) => (
           <button
             key={k}
             role="tab"
             aria-selected={tab === k}
             onClick={() => setTab(k)}
-            className={`rounded-lg border px-2.5 py-1 text-xs transition-colors ${tab === k ? 'border-accent/60 bg-sky-400/10 text-white' : 'border-ink-600 text-slate-400 hover:text-white'}`}
+            className={`flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs transition-colors ${tab === k ? 'border-accent/60 bg-sky-400/10 text-white' : 'border-ink-600 text-slate-400 hover:text-white'}`}
           >
-            {labels[k]}
+            <Icon size={13} /> {label}
           </button>
         ))}
       </div>
-      <div className="min-h-0 flex-1">{tab === 'terminal' ? children : tab === 'desktop' ? <WindowsDesktop key={deskKey} /> : <AducConsole />}</div>
+      <div className="min-h-0 flex-1">
+        {tab === 'terminal' ? children : tab === 'desktop' ? <WindowsDesktop key={deskKey} /> : tab === 'aduc' ? <AducConsole /> : tab === 'portal' ? <M365Portal /> : <KnowledgeBase />}
+      </div>
     </div>
   );
 }

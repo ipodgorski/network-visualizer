@@ -17,9 +17,11 @@ import { useHistory } from './historyStore';
 import { useShift } from './shiftStore';
 import { loadJson, pickWeighted, saveJson } from './ticketPick';
 import { describeAction, isPartOfFix, matchFixes, sameAction } from '../engine/actions';
+import { notePenalty, noteScore } from '../engine/notes';
 import { GENERIC_CAUSES } from '../data/ticketMeta';
 import { useUi } from './uiStore';
 
+export type ConsoleTab = 'terminal' | 'desktop' | 'aduc' | 'portal' | 'kb';
 export type Phase = 'inbox' | 'diagnosing' | 'verifying' | 'summary';
 
 export interface TermEntry {
@@ -60,7 +62,7 @@ interface HelpdeskState {
   /** Zadane pytania (indeksy) i wykonane sprawdzenia na miejscu (id). */
   asked: number[];
   checked: string[];
-  consoleTab: 'terminal' | 'aduc' | 'desktop';
+  consoleTab: ConsoleTab;
   filter: TicketCategory | 'all';
   /** Rozmowa z użytkownikiem. */
   chat: ChatMsg[];
@@ -81,6 +83,11 @@ interface HelpdeskState {
   diagChanges: number;
   /** Czy rozmówca potwierdził tożsamość (wymagane przy resecie hasła, odblokowaniu…). */
   identityVerified: boolean;
+  /** Weryfikacja się nie udała (dzwoni oszust). */
+  identityFailed: boolean;
+  /** Notatka technika w zgłoszeniu. */
+  note: string;
+  setNote: (note: string) => void;
   /** Błędy bezpieczeństwa / procedury (np. reset bez weryfikacji tożsamości). */
   mistakes: string[];
   /** Pokazana lista gotowych napraw (łatwiejszy tryb, kosztuje punkty). */
@@ -88,7 +95,7 @@ interface HelpdeskState {
   /** Wynik ostatniej akcji / naprawy (pokazywany w panelu). */
   lastMessage: Line[] | null;
 
-  setConsoleTab: (t: 'terminal' | 'aduc' | 'desktop') => void;
+  setConsoleTab: (t: ConsoleTab) => void;
   greet: (i: number) => void;
   askGeneric: (id: string) => void;
   answerNudge: (i: number) => void;
@@ -149,7 +156,7 @@ export function diagText(t: Ticket, id: string): LocalizedText {
   return GENERIC_CAUSES[t.category][Number(rest)] ?? { pl: '', en: '' };
 }
 
-type ScoreInput = Pick<HelpdeskState, 'hintsShown' | 'wrongFixes' | 'commands' | 'checked' | 'diagnosis' | 'diagChanges' | 'mistakes' | 'easyMode' | 'extraActions' | 'variantId'>;
+type ScoreInput = Pick<HelpdeskState, 'hintsShown' | 'wrongFixes' | 'commands' | 'checked' | 'diagnosis' | 'diagChanges' | 'mistakes' | 'easyMode' | 'extraActions' | 'variantId'> & { note?: string };
 
 export interface ScoreItem {
   key: string;
@@ -171,6 +178,7 @@ export function scoreBreakdown(s: ScoreInput, ideal: number): { total: number; i
   add('mistakes', T('Błąd bezpieczeństwa (bez weryfikacji tożsamości)', 'Security mistake (no identity check)'), -15 * s.mistakes.length);
   if (s.easyMode) add('easy', T('Gotowa lista napraw', 'Ready-made fix list'), -10);
   add('extra', T(`Niepotrzebne zmiany w systemie (${s.extraActions.length})`, `Unnecessary system changes (${s.extraActions.length})`), -Math.min(15, 3 * s.extraActions.length));
+  if (s.note !== undefined) add('note', T(`Notatka w zgłoszeniu (${noteScore(s.note)}/4 części)`, `Ticket note (${noteScore(s.note)}/4 parts)`), notePenalty(s.note));
   const total = Math.max(10, 100 + items.reduce((a, i) => a + i.delta, 0));
   return { total, items };
 }
@@ -237,7 +245,9 @@ export const useHelpdesk = create<HelpdeskState>((set, get) => {
       const esc = t.fixes.find((f) => f.id === 'escalate');
       if (esc && esc.escalateTo === target) {
         get().applyFix('escalate');
-        return [{ text: en ? '✓ Escalated to the right team with a complete description.' : '✓ Przekazano do właściwego zespołu z pełnym opisem.', tone: 'ok' }];
+        if (get().lastFeedback?.ok) return [{ text: en ? '✓ Escalated to the right team with a complete description.' : '✓ Przekazano do właściwego zespołu z pełnym opisem.', tone: 'ok' }];
+        const fb = esc.feedbackByVariant?.[v.id] ?? esc.feedback;
+        return [{ text: `✗ ${en ? fb.en : fb.pl}`, tone: 'err' }];
       }
       set({ wrongFixes: [...s.wrongFixes, 'escalate'], lastFeedback: { fixId: 'escalate', ok: false } });
       get().decay(PATIENCE.wrongFix);
@@ -301,6 +311,9 @@ export const useHelpdesk = create<HelpdeskState>((set, get) => {
   diagOptions: [],
   diagChanges: 0,
   identityVerified: false,
+  identityFailed: false,
+  note: '',
+  setNote: (note) => set({ note }),
   mistakes: [],
   easyMode: false,
   lastMessage: null,
@@ -376,8 +389,20 @@ export const useHelpdesk = create<HelpdeskState>((set, get) => {
   verifyIdentity: () => {
     const s = get();
     const t = getTicket(s.ticketId);
-    if (!t || s.identityVerified) return;
+    if (!t || s.identityVerified || s.identityFailed) return;
     const female = personaOf(t.reporter.user).female;
+    if (getVariant(t, s.variantId)?.impostor) {
+      set({
+        identityFailed: true,
+        chat: [
+          ...s.chat,
+          { from: 'tech', text: { pl: `Dla bezpieczeństwa: proszę podać numer pracownika. Oddzwonię też na ${female ? 'Pani' : 'Pana'} numer z książki adresowej.`, en: 'For security: please give me your employee number. I will also call you back on your directory number.' } },
+          { from: 'user', text: { pl: 'Numer…? Nie pamiętam, jestem w podróży. Nie ma na to czasu, prezes czeka na dane z tego laptopa!', en: 'Number…? I do not remember, I am travelling. There is no time, the CEO is waiting for data from this laptop!' } },
+          { from: 'system', text: { pl: '✗ Oddzwoniono na numer z książki adresowej: odebrała prawdziwa osoba i niczego nie zgłaszała. To próba wyłudzenia.', en: '✗ Called back on the directory number: the real person answered and reported nothing. This is a fraud attempt.' } },
+        ],
+      });
+      return;
+    }
     set({
       identityVerified: true,
       chat: [
@@ -418,7 +443,11 @@ export const useHelpdesk = create<HelpdeskState>((set, get) => {
       mode: inShift ? shift.mode! : 'practice',
       slaMet: res?.slaMet,
     });
-    set({ closing: i, patience, chat: [...s.chat, { from: 'tech', text: c.label }, { from: 'user', text: c.reply }] });
+    const prev = s.best[t.id];
+    const result = { score, timeMs: s.endedAt - s.startedAt, commands: s.commands.length };
+    const best = !prev || score > prev.score || (score === prev.score && result.timeMs < prev.timeMs) ? { ...s.best, [t.id]: result } : s.best;
+    saveJson('helpdesk-best', best);
+    set({ closing: i, patience, best, chat: [...s.chat, { from: 'tech', text: c.label }, { from: 'user', text: c.reply }] });
   },
   check: (id) => set((s) => (s.checked.includes(id) ? {} : { checked: [...s.checked, id] })),
 
@@ -466,6 +495,8 @@ export const useHelpdesk = create<HelpdeskState>((set, get) => {
       diagOptions: buildDiagOptions(t),
       diagChanges: 0,
       identityVerified: false,
+      identityFailed: false,
+      note: '',
       mistakes: [],
       easyMode: false,
       lastMessage: null,
@@ -540,15 +571,10 @@ export const useHelpdesk = create<HelpdeskState>((set, get) => {
     const t = getTicket(s.ticketId);
     const v = getVariant(t, s.variantId);
     if (!t || !v) return;
-    const score = computeScore(s, v.idealPath.length);
-    const prev = s.best[t.id];
-    const result = { score, timeMs: s.endedAt - s.startedAt, commands: s.commands.length };
-    const best = !prev || score > prev.score || (score === prev.score && result.timeMs < prev.timeMs) ? { ...s.best, [t.id]: result } : s.best;
-    saveJson('helpdesk-best', best);
     const solved = { ...s.solved, [t.id]: (s.solved[t.id] ?? 0) + 1 };
     saveJson('helpdesk-solved', solved);
     useScenario.getState().close();
-    set({ phase: 'summary', best, solved });
+    set({ phase: 'summary', solved });
   },
 };
 });

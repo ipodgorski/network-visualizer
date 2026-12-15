@@ -5,6 +5,7 @@
  * UPROSZCZENIE: SLA liczy czas do rozwiązania (w firmach zwykle osobno: czas reakcji i czas rozwiązania).
  */
 import { create } from 'zustand';
+import { QUICK_CALLS } from '../data/quickCalls';
 import { tickets } from '../data/tickets';
 import type { LocalizedText, Ticket } from '../types';
 import { useHistory } from './historyStore';
@@ -19,6 +20,12 @@ export const DAY_LENGTH = 8 * 60;
 /** Czas na rozwiązanie (minuty gry). */
 export const SLA_MIN: Record<Ticket['priority'], number> = { high: 60, medium: 120, low: 240 };
 const ARRIVAL = { min: 35, max: 70 };
+/** Przerywające telefony: co ile minut gry (tylko w trakcie pracy nad zgłoszeniem). */
+const INTERRUPT = { min: 45, max: 90 };
+/** Ile minut gry kosztuje odebranie krótkiego telefonu. */
+export const INTERRUPT_COST = 4;
+
+export type InterruptChoice = 'answer-ok' | 'answer-wrong' | 'defer' | 'reject';
 
 export interface ShiftTicket {
   uid: number;
@@ -45,6 +52,12 @@ interface ShiftState {
   summaryOpen: boolean;
   /** Ułamek sekundy do naliczenia (tick co ~1 s). */
   lastReal: number;
+  /** Dzwoni drugi telefon (id z QUICK_CALLS). */
+  interrupt: string | null;
+  nextInterrupt: number;
+  calls: { ok: number; total: number };
+  resolveInterrupt: (choice: InterruptChoice) => boolean;
+  lastCall: string | null;
 
   start: (mode: ShiftMode, solved: Record<string, number>) => void;
   tick: (nowMs: number, solved: Record<string, number>) => void;
@@ -82,6 +95,10 @@ export const useShift = create<ShiftState>((set, get) => ({
   toast: null,
   summaryOpen: false,
   lastReal: 0,
+  interrupt: null,
+  nextInterrupt: 0,
+  calls: { ok: 0, total: 0 },
+  lastCall: null,
 
   start: (mode, solved) => {
     const queue: ShiftTicket[] = [];
@@ -89,7 +106,7 @@ export const useShift = create<ShiftState>((set, get) => ({
       const q = draw(queue, solved, 0, mode);
       if (q) queue.push(q);
     }
-    set({ mode, minutes: 0, paused: false, queue, nextArrival: rand(ARRIVAL.min, ARRIVAL.max) * 0.5, currentUid: null, toast: null, summaryOpen: false, lastReal: Date.now() });
+    set({ mode, minutes: 0, paused: false, queue, nextArrival: rand(ARRIVAL.min, ARRIVAL.max) * 0.5, currentUid: null, toast: null, summaryOpen: false, lastReal: Date.now(), interrupt: null, nextInterrupt: rand(20, 40), calls: { ok: 0, total: 0 } });
   },
 
   tick: (now, solved) => {
@@ -111,7 +128,23 @@ export const useShift = create<ShiftState>((set, get) => ({
       }
       nextArrival += rand(ARRIVAL.min, ARRIVAL.max);
     }
-    set({ minutes, queue, nextArrival, toast, lastReal: now });
+    let { interrupt, nextInterrupt } = s;
+    if (!interrupt && s.currentUid !== null && minutes >= nextInterrupt) {
+      const pool = QUICK_CALLS.filter((c) => c.id !== s.lastCall);
+      interrupt = pool[Math.floor(Math.random() * pool.length)].id;
+      nextInterrupt = minutes + rand(INTERRUPT.min, INTERRUPT.max);
+    }
+    set({ minutes, queue, nextArrival, toast, lastReal: now, interrupt, nextInterrupt, lastCall: interrupt ?? s.lastCall });
+  },
+
+  resolveInterrupt: (choice) => {
+    const s = get();
+    const call = QUICK_CALLS.find((c) => c.id === s.interrupt);
+    if (!call) return false;
+    const ok = choice === 'answer-ok' || (choice === 'defer' && !call.urgent);
+    const cost = choice === 'answer-ok' || choice === 'answer-wrong' ? INTERRUPT_COST : 1;
+    set({ interrupt: null, minutes: s.minutes + cost, calls: { ok: s.calls.ok + (ok ? 1 : 0), total: s.calls.total + 1 } });
+    return ok;
   },
 
   togglePause: () => set((s) => ({ paused: !s.paused, lastReal: Date.now() })),
@@ -157,7 +190,7 @@ export const useShift = create<ShiftState>((set, get) => ({
     set({ summaryOpen: true, paused: true });
   },
 
-  close: () => set({ mode: null, queue: [], currentUid: null, summaryOpen: false, toast: null }),
+  close: () => set({ mode: null, queue: [], currentUid: null, summaryOpen: false, toast: null, interrupt: null }),
   dismissToast: () => set({ toast: null }),
 }));
 

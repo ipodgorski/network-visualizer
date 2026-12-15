@@ -4,9 +4,10 @@
  * (czynności przy biurku i decyzje). Lista gotowych napraw jest dostępna jako łatwiejszy tryb (za punkty).
  */
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowLeft, ArrowUpRight, BookOpen, CheckCircle2, ClipboardList, Hand, Keyboard, Lightbulb, ListChecks, MapPin, Search, Stethoscope, Timer as TimerIcon, Wrench } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, BookOpen, CheckCircle2, Circle, ClipboardList, Hand, Keyboard, Lightbulb, ListChecks, MapPin, NotebookPen, Search, Stethoscope, Timer as TimerIcon, Wrench } from 'lucide-react';
 import { useState } from 'react';
 import { ESCALATION_TARGETS } from '../../data/workflow';
+import { NOTE_PARTS, noteParts, noteTemplate } from '../../engine/notes';
 import { useT } from '../../i18n/useT';
 import { diagText, getTicket, getVariant, useHelpdesk } from '../../state/helpdeskStore';
 import { useShift } from '../../state/shiftStore';
@@ -41,7 +42,10 @@ const TXT = {
     hint: 'Podpowiedź',
     showHint: 'Pokaż podpowiedź (−10 pkt)',
     last: 'Wynik ostatniej czynności',
-    kb: 'Powiązane artykuły w bazie wiedzy (zakładka „Baza wiedzy”)',
+    kb: 'Powiązane artykuły w bazie wiedzy',
+    note: 'Notatka w zgłoszeniu',
+    noteHint: 'Opisz krótko: objaw, co sprawdziłeś, przyczynę i rozwiązanie. Notatka jest oceniana.',
+    template: 'Wstaw szablon',
     via: { terminal: 'terminal', ssh: 'ssh', aduc: 'konsola AD', desktop: 'pulpit', portal: 'portal M365', desk: 'przy biurku', rack: 'w szafie', decision: 'decyzja' } as Record<FixVia, string>,
   },
   en: {
@@ -68,7 +72,10 @@ const TXT = {
     hint: 'Hint',
     showHint: 'Show a hint (−10 pts)',
     last: 'Result of the last action',
-    kb: 'Related knowledge base articles ("Knowledge base" tab)',
+    kb: 'Related knowledge base articles',
+    note: 'Ticket note',
+    noteHint: 'Briefly describe: symptom, what you checked, cause and solution. The note is scored.',
+    template: 'Insert template',
     via: { terminal: 'terminal', ssh: 'ssh', aduc: 'AD console', desktop: 'desktop', portal: 'M365 portal', desk: 'at the desk', rack: 'in the rack', decision: 'decision' } as Record<FixVia, string>,
   },
 };
@@ -237,6 +244,40 @@ function FixPanel() {
   );
 }
 
+/** Notatka w zgłoszeniu – edytowana w trakcie pracy i w podsumowaniu. */
+export function NoteEditor({ compact }: { compact?: boolean }) {
+  const { lt, lang } = useT();
+  const x = TXT[lang];
+  const note = useHelpdesk((s) => s.note);
+  const setNote = useHelpdesk((s) => s.setNote);
+  const parts = noteParts(note);
+  return (
+    <div className="space-y-1.5">
+      {!compact && <p className="text-[11px] text-slate-400">{x.noteHint}</p>}
+      <textarea
+        value={note}
+        onChange={(e) => setNote(e.target.value)}
+        rows={compact ? 4 : 5}
+        aria-label={x.note}
+        placeholder={noteTemplate(lang)}
+        className="scrollbar-thin w-full resize-y rounded-lg border border-ink-600 bg-ink-950/60 px-2.5 py-1.5 font-mono text-[11.5px] leading-relaxed text-slate-200 outline-none placeholder:text-slate-600 focus:border-accent"
+      />
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px]">
+        {NOTE_PARTS.map((p, i) => (
+          <span key={p.key} className={`flex items-center gap-1 ${parts[i] ? 'text-emerald-300' : 'text-slate-500'}`}>
+            {parts[i] ? <CheckCircle2 size={11} /> : <Circle size={11} />} {lt(p.label)}
+          </span>
+        ))}
+        {!note.trim() && (
+          <button onClick={() => setNote(noteTemplate(lang))} className="ml-auto text-sky-300 hover:text-sky-200">
+            {x.template}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function TicketWork() {
   const { lt, lang } = useT();
   const x = TXT[lang];
@@ -282,9 +323,9 @@ export function TicketWork() {
         </p>
         <p className="mt-2.5 text-sm leading-relaxed text-slate-300">{lt(ticket.body)}</p>
         {!!ticket.kb?.length && (
-          <p className="mt-2.5 flex items-center gap-1.5 text-[11px] text-slate-500">
+          <button onClick={() => hd.setConsoleTab('kb')} className="mt-2.5 flex items-center gap-1.5 text-[11px] text-slate-500 hover:text-sky-300">
             <BookOpen size={12} /> {x.kb}
-          </p>
+          </button>
         )}
       </article>
 
@@ -292,6 +333,9 @@ export function TicketWork() {
       <OnSite />
       <Diagnosis />
       <FixPanel />
+      <Section icon={NotebookPen} title={x.note}>
+        <NoteEditor />
+      </Section>
 
       <AnimatePresence>
         {last && (

@@ -20,6 +20,7 @@ const TXT = {
     temper: { calm: ['spokojny', 'spokojna'], normal: ['zwyczajny', 'zwyczajna'], impatient: ['niecierpliwy', 'niecierpliwa'] },
     verify: 'Zweryfikuj tożsamość (numer pracownika + oddzwonienie na numer z książki adresowej)',
     verified: 'tożsamość potwierdzona',
+    failed: 'tożsamość NIEpotwierdzona',
   },
   en: {
     call: 'Call',
@@ -31,6 +32,7 @@ const TXT = {
     temper: { calm: ['calm', 'calm'], normal: ['average', 'average'], impatient: ['impatient', 'impatient'] },
     verify: 'Verify identity (employee number + call back on the directory number)',
     verified: 'identity verified',
+    failed: 'identity NOT verified',
   },
 };
 
@@ -64,6 +66,7 @@ export function Conversation() {
           <div className="text-[10.5px] text-slate-500">
             {x.temper[persona.temper][persona.female ? 1 : 0]}
             {hd.identityVerified && <span className="ml-1.5 text-emerald-300">· ✓ {x.verified}</span>}
+            {hd.identityFailed && <span className="ml-1.5 text-red-300">· ✗ {x.failed}</span>}
           </div>
         </div>
         <div className="w-24" title={`${x.patience}: ${Math.round(p)}%`}>
@@ -106,7 +109,7 @@ export function Conversation() {
           </>
         ) : (
           <>
-            {!hd.identityVerified && ticket.reporter.user !== 'gosc' && (
+            {!hd.identityVerified && !hd.identityFailed && ticket.reporter.user !== 'gosc' && (
               <button onClick={hd.verifyIdentity} className="flex w-full items-center gap-2 rounded-lg border border-emerald-400/40 px-2.5 py-1.5 text-left text-xs text-emerald-100 hover:bg-emerald-400/10">
                 <ShieldCheck size={13} className="shrink-0" /> {x.verify}
               </button>

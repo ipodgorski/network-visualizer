@@ -87,6 +87,11 @@ export function describeAction(action: string): LocalizedText {
     case 'm365.revoke': return T(`${a}: wylogowano wszystkie sesje`, `${a}: revoked all sessions`);
     case 'm365.delrule': return T(`${a}: usunięto regułę przekazywania`, `${a}: removed forwarding rule`);
     case 'm365.block': return T(`${a}: zablokowano logowanie`, `${a}: blocked sign-in`);
+    case 'm365.unblock': return T(`${a}: odblokowano logowanie`, `${a}: unblocked sign-in`);
+    case 'dev.sync': return T(`${a}: synchronizacja z Intune`, `${a}: Intune sync`);
+    case 'dev.wipe': return T(`${a}: wyczyszczono urządzenie (wipe)`, `${a}: wiped the device`);
+    case 'pc.privacycam': return T(`${a}: dostęp aplikacji do kamery`, `${a}: app camera access`);
+    case 'desk.call': return T('Instrukcja przez telefon', 'Guided the user by phone');
     case 'mbx.grant': return T(`Skrzynka ${p[0]}: dostęp dla ${p[1]}`, `Mailbox ${p[0]}: access for ${p[1]}`);
     case 'mbx.convert': return T(`${a}: skrzynka zamieniona na współdzieloną`, `${a}: converted to shared mailbox`);
     case 'mbx.forward': return T(`${p[0]}: przekazywanie poczty do ${p[1]}`, `${p[0]}: mail forwarded to ${p[1]}`);

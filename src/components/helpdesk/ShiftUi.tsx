@@ -3,7 +3,10 @@
  * powiadomienia o nowych zgłoszeniach, podsumowanie dnia oraz ekran „Moje postępy”.
  */
 import { AnimatePresence, motion } from 'framer-motion';
-import { useEffect, useRef } from 'react';
+import { PhoneIncoming, PhoneOff, Ticket as TicketIcon, PhoneCall, CheckCircle2, XCircle } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { activeDirectory } from '../../data/activeDirectory';
+import { QUICK_CALLS } from '../../data/quickCalls';
 import { tickets } from '../../data/tickets';
 import { useT } from '../../i18n/useT';
 import { useHelpdesk } from '../../state/helpdeskStore';
@@ -44,6 +47,15 @@ const TXT = {
     avgSat: 'Zadowolenie',
     close: 'Zamknij',
     unsolved: 'Nierozwiązane zgłoszenia przechodzą na jutro.',
+    calls: 'Telefony w trakcie pracy',
+    ringing: 'Dzwoni drugi telefon',
+    answer: 'Odbierz i pomóż od razu',
+    defer: 'Poproś o zgłoszenie przez portal',
+    reject: 'Odrzuć połączenie',
+    back: 'Wróć do zgłoszenia',
+    deferOk: 'Dobrze – sprawa nie jest pilna, wróci jako zwykłe zgłoszenie, a Ty kończysz obecne.',
+    deferBad: 'To była pilna sprawa bezpieczeństwa – takich nie odkłada się na później.',
+    rejectBad: 'Odrzucony użytkownik zadzwoni jeszcze raz, bardziej zdenerwowany. Lepiej poprosić o zgłoszenie.',
     statsTitle: 'Moje postępy',
     total: 'Rozwiązane zgłoszenia',
     unique: 'Różne zgłoszenia',
@@ -88,6 +100,15 @@ const TXT = {
     avgSat: 'Satisfaction',
     close: 'Close',
     unsolved: 'Unsolved tickets roll over to tomorrow.',
+    calls: 'Calls during work',
+    ringing: 'A second phone is ringing',
+    answer: 'Answer and help right away',
+    defer: 'Ask for a ticket via the portal',
+    reject: 'Reject the call',
+    back: 'Back to the ticket',
+    deferOk: 'Good – it is not urgent, it comes back as a normal ticket and you finish the current one.',
+    deferBad: 'It was an urgent security matter – those are never postponed.',
+    rejectBad: 'A rejected user calls again, angrier. Better to ask for a ticket.',
     statsTitle: 'My progress',
     total: 'Tickets solved',
     unique: 'Different tickets',
@@ -294,6 +315,83 @@ export function ShiftTicker() {
   );
 }
 
+/** Krótki telefon, który przerywa pracę nad zgłoszeniem (tylko tryb „Dzień pracy”). */
+export function InterruptCall() {
+  const { lt, lang } = useT();
+  const x = TXT[lang];
+  const id = useShift((s) => s.interrupt);
+  const resolve = useShift((s) => s.resolveInterrupt);
+  const [stage, setStage] = useState<'ring' | 'talk' | 'done'>('ring');
+  const [res, setRes] = useState<{ ok: boolean; text: string } | null>(null);
+  const [shownId, setShownId] = useState<string | null>(null);
+  if (id && id !== shownId) {
+    setShownId(id);
+    setStage('ring');
+    setRes(null);
+  }
+  const call = QUICK_CALLS.find((c) => c.id === (id ?? shownId));
+  const visible = !!call && (!!id || stage === 'done');
+  if (!call) return null;
+  const who = activeDirectory.users.find((u) => u.sam === call.from)?.displayName ?? call.from;
+  const finish = (ok: boolean, text: string) => {
+    setRes({ ok, text });
+    setStage('done');
+  };
+  return (
+    <AnimatePresence>
+      {visible && (
+        <motion.div
+          key={call.id}
+          role="alertdialog"
+          aria-label={x.ringing}
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: 20 }}
+          className="fixed bottom-4 right-4 z-[75] w-[min(24rem,calc(100vw-2rem))] rounded-2xl border border-amber-400/50 bg-ink-900/97 p-4 text-sm text-slate-200 shadow-2xl backdrop-blur"
+        >
+          <p className="flex items-center gap-2 text-[11px] uppercase tracking-wider text-amber-300">
+            <PhoneIncoming size={14} className={stage === 'ring' ? 'animate-pulse' : ''} /> {x.ringing}
+          </p>
+          <p className="mt-1 font-semibold text-white">{who}</p>
+          {stage !== 'ring' && <p className="mt-1.5 leading-relaxed">„{lt(call.q)}”</p>}
+          {stage === 'ring' && (
+            <div className="mt-3 space-y-1.5">
+              <button onClick={() => setStage('talk')} className="flex w-full items-center gap-2 rounded-lg border border-emerald-400/40 px-3 py-1.5 text-left text-xs hover:bg-emerald-400/10">
+                <PhoneCall size={13} /> {x.answer}
+              </button>
+              <button onClick={() => finish(resolve('defer'), call.urgent ? x.deferBad : x.deferOk)} className="flex w-full items-center gap-2 rounded-lg border border-ink-600 px-3 py-1.5 text-left text-xs hover:bg-white/5">
+                <TicketIcon size={13} /> {x.defer}
+              </button>
+              <button onClick={() => finish(resolve('reject'), x.rejectBad)} className="flex w-full items-center gap-2 rounded-lg border border-ink-600 px-3 py-1.5 text-left text-xs text-slate-400 hover:bg-white/5">
+                <PhoneOff size={13} /> {x.reject}
+              </button>
+            </div>
+          )}
+          {stage === 'talk' && (
+            <div className="mt-3 space-y-1.5">
+              {call.answers.map((a, i) => (
+                <button key={i} onClick={() => finish(resolve(a.ok ? 'answer-ok' : 'answer-wrong'), lt(a.why))} className="block w-full rounded-lg border border-dashed border-ink-600 px-3 py-1.5 text-left text-xs hover:border-sky-400/60">
+                  {lt(a.text)}
+                </button>
+              ))}
+            </div>
+          )}
+          {stage === 'done' && res && (
+            <>
+              <p className={`mt-2 flex gap-1.5 text-xs leading-relaxed ${res.ok ? 'text-emerald-300' : 'text-red-300'}`}>
+                {res.ok ? <CheckCircle2 size={14} className="shrink-0" /> : <XCircle size={14} className="shrink-0" />} {res.text}
+              </p>
+              <button onClick={() => setShownId(null)} className="mt-3 w-full rounded-lg bg-accent py-1.5 text-xs font-semibold text-ink-950">
+                {x.back}
+              </button>
+            </>
+          )}
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
 function Modal({ open, onClose, children, label }: { open: boolean; onClose: () => void; children: React.ReactNode; label: string }) {
   return (
     <AnimatePresence>
@@ -351,6 +449,11 @@ export function DaySummary() {
           );
         })}
       </ul>
+      {s.calls.total > 0 && (
+        <p className="mt-3 text-xs text-slate-300">
+          {x.calls}: <span className="font-mono">{s.calls.ok}/{s.calls.total}</span>
+        </p>
+      )}
       {done.length < s.queue.length && <p className="mt-3 text-[11px] text-slate-500">{x.unsolved}</p>}
       <button onClick={close} className="mt-5 w-full rounded-lg bg-accent py-2 text-sm font-semibold text-ink-950">
         {x.close}
