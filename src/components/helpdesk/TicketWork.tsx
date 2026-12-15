@@ -4,7 +4,7 @@
  * (czynności przy biurku i decyzje). Lista gotowych napraw jest dostępna jako łatwiejszy tryb (za punkty).
  */
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowLeft, ArrowUpRight, BookOpen, CheckCircle2, Circle, ClipboardList, Hand, Keyboard, Lightbulb, ListChecks, MapPin, NotebookPen, Search, Stethoscope, Timer as TimerIcon, Wrench } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, BookOpen, CheckCircle2, Circle, ClipboardList, Compass, Hand, Keyboard, Lightbulb, ListChecks, Lock, MapPin, NotebookPen, Search, Stethoscope, Timer as TimerIcon, Wrench } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useUi } from '../../state/uiStore';
 import { ESCALATION_TARGETS } from '../../data/workflow';
@@ -18,6 +18,16 @@ import { Conversation } from './Conversation';
 import { ShiftClock } from './ShiftUi';
 import { LEVEL, OptionButton, PRIORITY, Pill, Section, Timer } from './ui';
 import { ticketTxt as TXT } from '../../i18n/ui/ticket';
+import { planTxt } from '../../i18n/ui/plan';
+import { investigation, PlanPanel } from './PlanPanel';
+import { useTutorial } from './Tutorial';
+
+/** Tryb z przewodnikiem (wyłączony na czas samouczka, który prowadzi po swojemu). */
+const useGuided = () => {
+  const guided = useHelpdesk((s) => s.guided);
+  const tutorial = useTutorial((s) => s.step !== null);
+  return guided && !tutorial;
+};
 
 const isPhysical = (f: FixOption) => f.via === 'desk' || f.via === 'rack';
 const isDecision = (f: FixOption) => !f.actions?.length && !isPhysical(f) && f.id !== 'escalate';
@@ -75,6 +85,9 @@ function Diagnosis() {
   const x = TXT[lang];
   const hd = useHelpdesk();
   const ticket = getTicket(hd.ticketId)!;
+  const guided = useGuided();
+  const inv = investigation(hd);
+  const locked = guided && !inv.ok;
   const [choice, setChoice] = useState<string | null>(hd.diagnosis);
   const [editing, setEditing] = useState(!hd.diagnosis);
   // Próba zmiany bez diagnozy: przewiń do panelu i mignij nim, żeby było jasne, czego brakuje
@@ -93,7 +106,11 @@ function Diagnosis() {
   return (
     <div ref={ref} className={`rounded-xl transition-shadow ${flash ? 'ring-2 ring-amber-300' : ''}`}>
     <Section icon={Stethoscope} title={x.diagnosis} tone={flash ? 'warn' : hd.diagnosis ? 'default' : 'accent'} right={hd.diagnosis && !editing ? <Pill className="border-emerald-400/40 text-emerald-300"><CheckCircle2 size={11} /> {x.saved}</Pill> : null}>
-      {editing ? (
+      {locked ? (
+        <p className="flex items-start gap-2 text-[11px] leading-relaxed text-slate-400">
+          <Lock size={13} className="mt-px shrink-0 text-slate-500" /> {planTxt[lang].gate(inv.done, inv.need)}
+        </p>
+      ) : editing ? (
         <div className="space-y-1.5">
           <p className="text-[11px] text-slate-400">{x.diagHint}</p>
           {hd.diagOptions.map((id) => (
@@ -135,6 +152,7 @@ function FixPanel() {
   const decisions = ticket.fixes.filter(isDecision);
   const [choice, setChoice] = useState<string | null>(null);
   const [escOpen, setEscOpen] = useState(false);
+  const guided = useGuided();
   return (
     <Section icon={Wrench} title={x.fix}>
       <div className="space-y-3">
@@ -165,7 +183,7 @@ function FixPanel() {
             </div>
           )}
         </div>
-        {!hd.easyMode ? (
+        {guided && !hd.easyMode ? null : !hd.easyMode ? (
           <button onClick={() => hd.setEasyMode(true)} className="flex items-center gap-1.5 text-[11px] text-slate-500 hover:text-slate-200">
             <ListChecks size={12} /> {x.easy}
           </button>
@@ -238,9 +256,14 @@ export function TicketWork() {
   const hd = useHelpdesk();
   const ticket = getTicket(hd.ticketId)!;
   const variant = getVariant(ticket, hd.variantId);
+  const guided = useGuided();
+  const tutorial = useTutorial((s) => s.step !== null);
   if (!variant) return null;
   const lvl = LEVEL[ticket.level ?? 1];
   const last = hd.lastMessage;
+  const p = planTxt[lang];
+  // W trybie z przewodnikiem najpierw plan – reszta panelu pojawia się po jego ułożeniu (albo pominięciu)
+  const planning = guided && hd.plan.status === 'building';
 
   return (
     <div className="space-y-3 p-3 sm:p-4">
@@ -255,6 +278,16 @@ export function TicketWork() {
           <ArrowLeft size={13} /> {x.back}
         </button>
         <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-0.5 whitespace-nowrap font-mono text-[11px] text-slate-400">
+          {!tutorial && (
+            <button
+              onClick={() => hd.setGuided(!hd.guided)}
+              aria-pressed={hd.guided}
+              title={hd.guided ? p.guidedOn : p.guidedOff}
+              className={`flex items-center gap-1 rounded-md border px-1.5 py-px font-sans ${hd.guided ? 'border-sky-400/50 bg-sky-400/10 text-sky-200' : 'border-ink-600 text-slate-500 hover:text-slate-300'}`}
+            >
+              <Compass size={12} /> {p.guided}
+            </button>
+          )}
           <ShiftClock />
           <span className="flex items-center gap-1">
             <TimerIcon size={12} /> <Timer from={hd.startedAt} />
@@ -283,13 +316,18 @@ export function TicketWork() {
         )}
       </article>
 
-      <Conversation />
-      <OnSite />
-      <Diagnosis />
-      <FixPanel />
-      <Section icon={NotebookPen} title={x.note}>
-        <NoteEditor />
-      </Section>
+      {guided && <PlanPanel />}
+      {!planning && (
+        <>
+          <Conversation />
+          <OnSite />
+          <Diagnosis />
+          <FixPanel />
+          <Section icon={NotebookPen} title={x.note}>
+            <NoteEditor />
+          </Section>
+        </>
+      )}
 
       <AnimatePresence>
         {last && (
@@ -302,7 +340,7 @@ export function TicketWork() {
         )}
       </AnimatePresence>
 
-      <div className="space-y-2">
+      <div className={`space-y-2 ${planning ? 'hidden' : ''}`}>
         {ticket.hints.slice(0, hd.hintsShown).map((h, i) => (
           <p key={i} className="rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-xs leading-relaxed text-sky-100">
             <span className="font-semibold">

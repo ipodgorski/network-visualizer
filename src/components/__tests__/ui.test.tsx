@@ -21,7 +21,7 @@ beforeEach(() => {
   useLevels.setState({ unlockAll: false });
   useShift.getState().close();
   useTutorial.getState().stop();
-  useHelpdesk.setState({ solved: {}, best: {} });
+  useHelpdesk.setState({ solved: {}, best: {}, guided: false });
   useHelpdesk.getState().exit();
 });
 afterEach(() => cleanup());
@@ -119,6 +119,42 @@ describe('UI – praca nad zgłoszeniem', () => {
     expect(useHelpdesk.getState().phase).toBe('inbox');
     expect(screen.queryByRole('alert')).toBeNull();
     expect(await screen.findByRole('button', { name: /Zakończ dzień|Zakończ naukę/ })).toBeTruthy();
+  });
+
+  it('przewodnik: najpierw plan z kart (pułapki są wytykane), potem kroki odhaczają się same, a diagnoza czeka na sprawdzenie', async () => {
+    useHelpdesk.setState({ guided: true });
+    openHelpDesk();
+    act(() => useHelpdesk.getState().openTicket('account-locked', 'lockout', 0, 'pnowak'));
+    expect(await screen.findByText('Plan działania')).toBeTruthy();
+    await consoleReady();
+    // Dopóki plan nie jest ułożony, nie ma diagnozy ani gotowych napraw
+    expect(screen.queryByText('Diagnoza')).toBeNull();
+    // Zły plan: od razu naprawa (pułapka „Zresetuj hasło”) i nic więcej
+    fireEvent.click(screen.getByRole('button', { name: 'Zresetuj hasło' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Sprawdź plan' }));
+    expect(await screen.findByText('Do poprawy')).toBeTruthy();
+    expect(screen.getByText(/„Zresetuj hasło” –/)).toBeTruthy();
+    expect(screen.getByText(/Brakuje kroków/)).toBeTruthy();
+    // Wzorcowy plan, potem akceptacja
+    fireEvent.click(screen.getByRole('button', { name: /Pokaż wzorcowy plan/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Sprawdź plan' }));
+    expect(await screen.findByText('Twój plan – wykonuj po kolei')).toBeTruthy();
+    expect(useHelpdesk.getState().plan.status).toBe('accepted');
+    // Diagnoza zablokowana, dopóki nic nie sprawdzono; gotowej listy napraw nie ma
+    expect(screen.getByText(/Najpierw sprawdź, co się dzieje/)).toBeTruthy();
+    expect(screen.queryByText(/Pokaż gotowe opcje/)).toBeNull();
+    // Podpowiedzi stopniowane: po co → gdzie → jak dokładnie
+    const step = screen.getByText(/Wyszukaj zablokowane konta w AD/).closest('li')!;
+    fireEvent.click(within(step).getByRole('button', { name: /Po co\?/ }));
+    fireEvent.click(within(step).getByRole('button', { name: /Gdzie\?/ }));
+    fireEvent.click(within(step).getByRole('button', { name: /Jak dokładnie\?/ }));
+    expect(within(step).getByText('Search-ADAccount -LockedOut')).toBeTruthy();
+    type('Search-ADAccount -LockedOut');
+    type('Get-ADUser pnowak -Properties *');
+    expect(await screen.findByText('2/7')).toBeTruthy();
+    // Po dwóch sprawdzeniach można wybrać przyczynę
+    expect(screen.queryByText(/Najpierw sprawdź, co się dzieje/)).toBeNull();
+    expect(screen.getByLabelText(/zablokował konto/)).toBeTruthy();
   });
 
   it('polecenie z objaśnieniem dopisuje wyjaśnienie po polsku', async () => {

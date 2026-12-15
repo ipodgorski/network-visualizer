@@ -5,6 +5,7 @@
 import { create } from 'zustand';
 import { activeDirectory } from '../data/activeDirectory';
 import { tickets } from '../data/tickets';
+import { buildPlan, evaluatePlan, modelOrder, type PlanIssue } from '../engine/plan';
 import { topology } from '../data/topology';
 import { deriveAd } from '../engine/ad';
 import { deriveTopology } from '../engine/network';
@@ -37,6 +38,21 @@ export interface ChatMsg {
   from: 'tech' | 'user' | 'system';
   text: LocalizedText;
 }
+
+export interface PlanState {
+  /** building – układanie, accepted – plan gotowy (wykonywanie), skipped – pominięty. */
+  status: 'building' | 'accepted' | 'skipped';
+  order: string[];
+  attempts: number;
+  revealed: boolean;
+  issues: PlanIssue[] | null;
+  /** Kroki odhaczone ręcznie. */
+  ticks: string[];
+  /** Poziom podpowiedzi dla kroku (1 – po co, 2 – gdzie, 3 – jak dokładnie). */
+  hints: Record<string, number>;
+}
+
+const freshPlan = (): PlanState => ({ status: 'building', order: [], attempts: 0, revealed: false, issues: null, ticks: [], hints: {} });
 
 export interface BestResult {
   score: number;
@@ -104,6 +120,22 @@ interface HelpdeskState {
   lastMessage: Line[] | null;
   /** Rośnie, gdy ktoś próbuje coś zmienić bez diagnozy – panel „Diagnoza” wtedy się podświetla. */
   diagNudge: number;
+  /** Tryb z przewodnikiem: najpierw plan działania, stopniowane podpowiedzi, bez gotowych napraw do klikania. */
+  guided: boolean;
+  setGuided: (on: boolean) => void;
+  plan: PlanState;
+  /** Narzędzia otwarte w tym zgłoszeniu (konsola AD, pulpit, portal) – liczą się jako sprawdzanie. */
+  toolsOpened: ConsoleTab[];
+  planAdd: (id: string) => void;
+  planRemove: (id: string) => void;
+  planClear: () => void;
+  planSubmit: () => void;
+  planReveal: () => void;
+  planSkip: () => void;
+  /** Wróć do układania planu (po pominięciu). */
+  planBuild: () => void;
+  planTick: (id: string) => void;
+  planHint: (id: string) => void;
 
   setConsoleTab: (t: ConsoleTab) => void;
   greet: (i: number) => void;
@@ -356,12 +388,41 @@ export const useHelpdesk = create<HelpdeskState>((set, get) => {
   easyMode: false,
   lastMessage: null,
   diagNudge: 0,
+  guided: loadJson('helpdesk-guided', true),
+  setGuided: (guided) => {
+    saveJson('helpdesk-guided', guided);
+    set({ guided });
+  },
+  plan: freshPlan(),
+  toolsOpened: [],
+  planAdd: (id) => set((s) => (s.plan.order.includes(id) ? {} : { plan: { ...s.plan, order: [...s.plan.order, id], issues: null } })),
+  planRemove: (id) => set((s) => ({ plan: { ...s.plan, order: s.plan.order.filter((x) => x !== id), issues: null } })),
+  planClear: () => set((s) => ({ plan: { ...s.plan, order: [], issues: null } })),
+  planSubmit: () => {
+    const s = get();
+    const t = getTicket(s.ticketId);
+    const v = getVariant(t, s.variantId);
+    if (!t || !v) return;
+    const res = evaluatePlan(buildPlan(t, v), s.plan.order);
+    set({ plan: { ...s.plan, attempts: s.plan.attempts + 1, issues: res.issues, status: res.ok ? 'accepted' : 'building' } });
+  },
+  planReveal: () => {
+    const s = get();
+    const t = getTicket(s.ticketId);
+    const v = getVariant(t, s.variantId);
+    if (!t || !v) return;
+    set({ plan: { ...s.plan, order: modelOrder(buildPlan(t, v)), revealed: true, issues: [] } });
+  },
+  planSkip: () => set((s) => ({ plan: { ...s.plan, status: 'skipped' } })),
+  planBuild: () => set((s) => ({ plan: { ...s.plan, status: 'building' } })),
+  planTick: (id) => set((s) => ({ plan: { ...s.plan, ticks: s.plan.ticks.includes(id) ? s.plan.ticks.filter((x) => x !== id) : [...s.plan.ticks, id] } })),
+  planHint: (id) => set((s) => ({ plan: { ...s.plan, hints: { ...s.plan.hints, [id]: Math.min(3, (s.plan.hints[id] ?? 0) + 1) } } })),
   asked: [],
   checked: [],
   consoleTab: 'terminal',
   filter: 'all',
 
-  setConsoleTab: (consoleTab) => set({ consoleTab }),
+  setConsoleTab: (consoleTab) => set((s) => ({ consoleTab, toolsOpened: s.toolsOpened.includes(consoleTab) ? s.toolsOpened : [...s.toolsOpened, consoleTab] })),
   setFilter: (filter) => set({ filter }),
   openRandom: () => {
     const s = get();
@@ -546,6 +607,8 @@ export const useHelpdesk = create<HelpdeskState>((set, get) => {
       mistakes: [],
       easyMode: false,
       lastMessage: null,
+      plan: freshPlan(),
+      toolsOpened: [],
     });
   },
   backToInbox: () => {

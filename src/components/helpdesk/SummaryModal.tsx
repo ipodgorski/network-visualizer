@@ -8,6 +8,7 @@ import { ArrowRight, ArrowUp, Dices, Inbox, MessageSquareQuote, NotebookPen, Pho
 import { CLOSINGS, satisfactionStars } from '../../data/callers';
 import { describeAction } from '../../engine/actions';
 import { exampleNote } from '../../engine/notes';
+import { planTxt } from '../../i18n/ui/plan';
 import { useT } from '../../i18n/useT';
 import { getTicket, getVariant, scoreBreakdown, useHelpdesk } from '../../state/helpdeskStore';
 import { useShift } from '../../state/shiftStore';
@@ -178,6 +179,12 @@ export function SummaryModal() {
                 ))}
               </ol>
             </section>
+            {hd.plan.status === 'accepted' && (
+              <p className="mt-3 text-[12px] text-slate-400">
+                <span className="text-slate-500">{planTxt[lang].title}:</span> {hd.plan.revealed ? planTxt[lang].shown : planTxt[lang].attempts(hd.plan.attempts)}
+                {Object.values(hd.plan.hints).some((n) => n >= 3) && ` ${planTxt[lang].exactUsed(Object.values(hd.plan.hints).filter((n) => n >= 3).length)}`}
+              </p>
+            )}
             {steps.length > 0 && (
               <section className="mt-4">
                 <H>{x.yours}</H>
