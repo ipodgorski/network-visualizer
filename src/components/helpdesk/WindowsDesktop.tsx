@@ -703,15 +703,21 @@ export function WindowsDesktop() {
   const hd = useHelpdesk();
   const shift = useShift();
   const ticket = getTicket(hd.ticketId);
-  const faults = activeFaults(hd);
+  const { phase, ticketId, variantId, sessionFaults } = hd;
+  const faults = useMemo(() => activeFaults({ phase, ticketId, variantId, sessionFaults }), [phase, ticketId, variantId, sessionFaults]);
   const d = useMemo(() => {
     if (!ticket) return null;
     const topo = deriveTopology(topology, faults);
     const ad = deriveAd(activeDirectory, faults);
-    const ov = { ...(DESK_SCENES[ticket.id]?.(hd.variantId ?? '') ?? {}), ...flagOverrides(faults, ticket.reporter.device) };
+    const ov = { ...DESK_SCENES[ticket.id]?.(variantId ?? ''), ...flagOverrides(faults, ticket.reporter.device) };
     return desktopState(topo, ad, ticket.reporter.device, ticket.reporter.user, ov);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ticket, hd.variantId, JSON.stringify(faults)]);
+  }, [ticket, variantId, faults]);
+  // Zegar na pasku zadań (w trybie nauki – prawdziwa godzina)
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), 30_000);
+    return () => clearInterval(id);
+  }, []);
   const [wins, setWins] = useState<Win[]>([]);
   const [startOpen, setStartOpen] = useState(false);
   const [dismissed, setDismissed] = useState<number[]>([]);
@@ -760,7 +766,7 @@ export function WindowsDesktop() {
     const ny = Math.max(0, Math.min((r?.height ?? 400) - 60, e.clientY - g.dy));
     setWins((ws) => ws.map((w) => (w.app === g.app ? { ...w, x: nx, y: ny } : w)));
   };
-  const clock = shift.mode === 'timed' ? fmtClock(shift.minutes) : new Date().toLocaleTimeString(lang === 'pl' ? 'pl-PL' : 'en-GB', { hour: '2-digit', minute: '2-digit' });
+  const clock = shift.mode === 'timed' ? fmtClock(shift.minutes) : now.toLocaleTimeString(lang === 'pl' ? 'pl-PL' : 'en-GB', { hour: '2-digit', minute: '2-digit' });
   const apps: App[] = ['explorer', 'recycle', 'mail', 'teams', 'onedrive', 'settings', 'taskmgr', 'printers', 'events'];
 
   const header = (

@@ -2,7 +2,7 @@
  * Mapa sieci w SVG. Warstwy od dołu: strefy VLAN → łącza → pakiety → urządzenia.
  * Pakiety rysuje imperatywnie PacketAnimator (anim/), żeby utrzymać 60 fps.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { PacketAnimator } from '../../anim/packetAnimator';
 import { startIdleTraffic } from '../../anim/idleTraffic';
 import { buildStepPackets } from '../../engine/packetBuilder';
@@ -34,7 +34,9 @@ export function NetworkMap() {
   const { t } = useT();
   const topo = useSimTopology();
   const topoRef = useRef(topo);
-  topoRef.current = topo;
+  useLayoutEffect(() => {
+    topoRef.current = topo;
+  });
 
   const selection = useUi((s) => s.selection);
   const select = useUi((s) => s.select);
@@ -94,7 +96,7 @@ export function NetworkMap() {
     a.onDeviceTouch = (deviceId, color) => {
       const el = document.querySelector<SVGRectElement>(`[data-pulse="${CSS.escape(deviceId)}"]`);
       el?.setAttribute('stroke', color);
-      el?.animate(
+      el?.animate?.(
         [
           { opacity: 0.9, transform: 'scale(1)' },
           { opacity: 0, transform: 'scale(1.45)' },
@@ -150,6 +152,7 @@ export function NetworkMap() {
     };
     packets.forEach((p) => a.spawn(p, { variant: p.primary ? 'primary' : 'copy', onArrive: finish }));
     // Celowo tylko runToken: zmienia się przy każdym (ponownym) starcie kroku – tylko on uruchamia animację
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [runToken]);
 
   // --- zamknięcie scenariusza czyści jego pakiety ---

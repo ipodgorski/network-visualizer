@@ -3,7 +3,7 @@
  * Obsługuje: kółko myszy (zoom do kursora), przeciąganie, pinch na ekranie dotykowym.
  * `wasDrag()` pozwala odróżnić kliknięcie od przeciągnięcia.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 export interface ViewBox {
   x: number;
@@ -19,7 +19,15 @@ export function usePanZoom(base: ViewBox) {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [vb, setVb] = useState<ViewBox>(base);
   const vbRef = useRef(vb);
-  vbRef.current = vb;
+  useLayoutEffect(() => {
+    vbRef.current = vb;
+  });
+  // Nowy widok bazowy (np. obrót telefonu → inny układ mapy) resetuje zoom
+  const [prevBase, setPrevBase] = useState(base);
+  if (prevBase !== base) {
+    setPrevBase(base);
+    setVb(base);
+  }
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const moved = useRef(0);
 
@@ -53,8 +61,6 @@ export function usePanZoom(base: ViewBox) {
   );
 
   const reset = useCallback(() => setVb(base), [base]);
-  // Nowy widok bazowy (np. obrót telefonu → inny układ mapy) resetuje zoom
-  useEffect(() => setVb(base), [base]);
 
   useEffect(() => {
     const svg = svgRef.current;

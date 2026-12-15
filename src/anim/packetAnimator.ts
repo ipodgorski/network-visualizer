@@ -110,7 +110,7 @@ export class PacketAnimator {
     x1.setAttribute('stroke-linecap', 'round');
     g.append(ring, x1);
     this.fxLayer.appendChild(g);
-    if (!this.reduced) {
+    if (!this.reduced && typeof ring.animate === 'function') {
       // Krótki „wybuch”: pierścień rośnie i wraca, cały znacznik lekko pulsuje
       ring.animate([{ r: '6', opacity: 1 }, { r: '40', opacity: 0.6 }, { r: '30', opacity: 1 }] as Keyframe[], { duration: 650, easing: 'ease-out' });
       x1.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 250, delay: 150, fill: 'backwards' });

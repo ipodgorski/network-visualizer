@@ -20,7 +20,7 @@ export const fmtTime = (ms: number) => {
 };
 
 export function Timer({ from }: { from: number }) {
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 500);
     return () => clearInterval(id);

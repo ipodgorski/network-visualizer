@@ -1,0 +1,121 @@
+// @vitest-environment jsdom
+/**
+ * Testy interfejsu: renderują całą aplikację w jsdom i klikają jak użytkownik.
+ * Mapa i animacje działają na atrapach geometrii SVG (src/test/domSetup.ts).
+ */
+import '../../test/domSetup';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import App from '../../App';
+import { useHelpdesk } from '../../state/helpdeskStore';
+import { useHistory } from '../../state/historyStore';
+import { useLevels } from '../../state/levels';
+import { useShift } from '../../state/shiftStore';
+import { useUi } from '../../state/uiStore';
+import { useTutorial } from '../helpdesk/Tutorial';
+
+beforeEach(() => {
+  localStorage.clear();
+  useUi.setState({ lang: 'pl' });
+  useLevels.setState({ unlockAll: false });
+  useShift.getState().close();
+  useTutorial.getState().stop();
+  useHelpdesk.setState({ solved: {}, best: {} });
+  useHelpdesk.getState().exit();
+});
+afterEach(() => cleanup());
+
+const openHelpDesk = () => {
+  render(<App />);
+  fireEvent.click(screen.getByRole('button', { name: /Help Desk/ }));
+};
+
+const type = (line: string) => {
+  const input = document.getElementById('term-input') as HTMLInputElement;
+  fireEvent.change(input, { target: { value: line } });
+  fireEvent.keyDown(input, { key: 'Enter' });
+};
+
+describe('UI – katalog i poziomy', () => {
+  it('na start odblokowany jest tylko poziom 1, przełącznik „Wszystkie poziomy” zdejmuje kłódki', async () => {
+    openHelpDesk();
+    expect(await screen.findByText(/Poziom 1 · podstawy/)).toBeTruthy();
+    expect(screen.getAllByText('zablokowany').length).toBe(2);
+    const locked = screen.getByText('„Relacja zaufania… nie powiodła się”').closest('button')!;
+    expect(locked.hasAttribute('disabled')).toBe(true);
+    fireEvent.click(screen.getByLabelText(/Wszystkie poziomy/));
+    expect(screen.queryAllByText('zablokowany').length).toBe(0);
+    expect(screen.getByText('„Relacja zaufania… nie powiodła się”').closest('button')!.hasAttribute('disabled')).toBe(false);
+  });
+
+  it('pasek postępu pokazuje liczbę rozwiązanych zgłoszeń z poziomu 1', async () => {
+    useHelpdesk.setState({ solved: { 'account-locked': 1, 'mouse-dead': 2 } });
+    openHelpDesk();
+    expect(await screen.findByText(/żeby odblokować kolejny: 2\/5/)).toBeTruthy();
+  });
+});
+
+describe('UI – praca nad zgłoszeniem', () => {
+  it('naprawa przed diagnozą jest blokowana, po diagnozie terminal naprawia konto', async () => {
+    openHelpDesk();
+    act(() => useHelpdesk.getState().openTicket('account-locked', 'lockout', 0, 'pnowak'));
+    expect(await screen.findByText('Konto zablokowane')).toBeTruthy();
+
+    type('Unlock-ADAccount pnowak');
+    expect(screen.getAllByText(/zanim coś zmienisz, zapisz diagnozę/).length).toBeGreaterThan(0);
+    expect(useHelpdesk.getState().phase).toBe('diagnosing');
+
+    fireEvent.click(screen.getByLabelText(/zablokował konto/));
+    fireEvent.click(screen.getByRole('button', { name: 'Zapisz diagnozę' }));
+    act(() => useHelpdesk.getState().verifyIdentity());
+    type('Unlock-ADAccount pnowak');
+    expect(useHelpdesk.getState().phase).toBe('verifying');
+  });
+
+  it('polecenie z objaśnieniem dopisuje wyjaśnienie po polsku', async () => {
+    openHelpDesk();
+    act(() => useHelpdesk.getState().openTicket('account-locked', 'lockout', 0, 'pnowak'));
+    await screen.findByText('Konto zablokowane');
+    type('ipconfig');
+    expect(screen.getAllByText(/^ℹ /).length).toBeGreaterThan(0);
+  });
+
+  it('zakładka Podgląd zdarzeń na pulpicie pokazuje błąd RAID na FS01', async () => {
+    useLevels.setState({ unlockAll: true });
+    openHelpDesk();
+    act(() => useHelpdesk.getState().openTicket('fs01-slow', 'raid', 0));
+    await screen.findByText(/Dysk K: strasznie wolny/);
+    fireEvent.click(screen.getByRole('tab', { name: /Pulpit/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Podgląd zdarzeń/ }));
+    fireEvent.change(screen.getByLabelText('Komputer'), { target: { value: 'FS01' } });
+    const row = screen.getByText('RAID Controller').closest('tr')!;
+    fireEvent.click(row);
+    expect(screen.getByText(/is now DEGRADED/)).toBeTruthy();
+  });
+});
+
+describe('UI – samouczek i język', () => {
+  it('samouczek startuje i sam przechodzi dalej po powitaniu', async () => {
+    openHelpDesk();
+    fireEvent.click(await screen.findByRole('button', { name: /Samouczek/ }));
+    const coach = await screen.findByRole('status', { name: '' });
+    expect(within(coach).getByText(/1\/9/)).toBeTruthy();
+    fireEvent.click(within(coach).getByRole('button', { name: 'Dalej' }));
+    fireEvent.click(screen.getByText(/Dzień dobry, Help Desk/));
+    expect(useTutorial.getState().step).toBe(2);
+  });
+
+  it('przełącznik EN tłumaczy interfejs', async () => {
+    openHelpDesk();
+    fireEvent.click(screen.getByRole('button', { name: /^en$/i }));
+    expect(await screen.findByText(/Level 1 · basics/)).toBeTruthy();
+  });
+});
+
+describe('UI – statystyki', () => {
+  it('okno statystyk otwiera się z panelu dnia pracy', async () => {
+    openHelpDesk();
+    fireEvent.click(await screen.findByRole('button', { name: /Moje postępy/ }));
+    expect(useHistory.getState().statsOpen).toBe(true);
+  });
+});

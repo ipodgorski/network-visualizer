@@ -153,7 +153,7 @@ function HostAddressing({ device }: { device: Device }) {
       {ip ? (
         <KV
           rows={[
-            [t('ipAddress'), <span className={ip.source === 'apipa' ? 'text-amber-300' : 'text-amber-200'}>{ip.address}</span>],
+            [t('ipAddress'), <span key="ip" className={ip.source === 'apipa' ? 'text-amber-300' : 'text-amber-200'}>{ip.address}</span>],
             [t('mask'), `${prefixToMask(ip.prefix)} (/${ip.prefix})`],
             [t('gateway'), ip.gateway ?? '—'],
             [t('dns'), ip.dns?.join(', ') ?? '—'],
@@ -218,11 +218,11 @@ function PcAdSection({ device }: { device: Device }) {
     <Section title={t('adSection')}>
       <KV
         rows={[
-          [t('adUser'), <span className="text-indigo-200">{u.displayName} <span className="font-mono text-slate-500">({'FIRMA\\'}{u.sam})</span></span>],
-          [t('adDept'), <span className="font-mono">{u.ou}</span>],
-          [t('adGroups'), <span className="font-mono text-emerald-300">{groups.join(', ')}</span>],
-          [t('adFolders'), <span className="font-mono">{folders.map((f) => `${f.driveLetter ?? ''} ${f.unc}`).join(', ') || '—'}</span>],
-          ['GPO', <span className="font-mono text-sky-300">{gpos.join(', ')}</span>],
+          [t('adUser'), <span key="user" className="text-indigo-200">{u.displayName} <span className="font-mono text-slate-500">({'FIRMA\\'}{u.sam})</span></span>],
+          [t('adDept'), <span key="dept" className="font-mono">{u.ou}</span>],
+          [t('adGroups'), <span key="groups" className="font-mono text-emerald-300">{groups.join(', ')}</span>],
+          [t('adFolders'), <span key="folders" className="font-mono">{folders.map((f) => `${f.driveLetter ?? ''} ${f.unc}`).join(', ') || '—'}</span>],
+          ['GPO', <span key="gpo" className="font-mono text-sky-300">{gpos.join(', ')}</span>],
         ]}
       />
     </Section>
