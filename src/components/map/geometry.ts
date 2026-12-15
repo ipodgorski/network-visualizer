@@ -31,6 +31,12 @@ type Pt = { x: number; y: number };
 
 /** Punkty kontrolne krzywej: łącza między warstwami wyginamy w pionie, „boczne” (np. do serwerów) w poziomie. */
 function controls(a: Pt, b: Pt): [Pt, Pt] {
+  // Bardzo długie łącze w pionie (układ na telefon, drugi rząd działów): schodzi prosto
+  // korytarzem między strefami i skręca dopiero tuż nad celem
+  if (Math.abs(b.y - a.y) > 400) {
+    const by = b.y - Math.sign(b.y - a.y) * 80;
+    return [{ x: a.x, y: by }, { x: b.x, y: by }];
+  }
   if (Math.abs(b.y - a.y) < 120 && Math.abs(b.x - a.x) > Math.abs(b.y - a.y)) {
     const mx = (a.x + b.x) / 2;
     return [{ x: mx, y: a.y }, { x: mx, y: b.y }];

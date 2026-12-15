@@ -6,6 +6,8 @@ import { prefixToMask } from '../../engine/ip';
 import { getDevice, linkEnds, linksOf, primaryIface } from '../../engine/network';
 import { useT } from '../../i18n/useT';
 import { DEVICE_ACCENT } from '../../styles/theme';
+import { findUser, gposFor } from '../../engine/ad';
+import { useHelpdesk } from '../../state/helpdeskStore';
 import type { Device, NetInterface, Topology } from '../../types';
 import { DeviceIcon } from '../icons/DeviceIcon';
 import { CodeBlock } from './CodeBlock';
@@ -70,6 +72,7 @@ export function DevicePanel({ topo, device }: { topo: Topology; device: Device }
         {tab === 'details' ? (
           <>
             {isHost(device) && <HostAddressing device={device} />}
+            {device.loggedOnUser && <PcAdSection device={device} />}
 
             <Section title={t('interfaces')}>
               <ul className="space-y-2">
@@ -191,6 +194,37 @@ function AdSummary() {
           ))}
         </ul>
       </div>
+    </Section>
+  );
+}
+
+/** Strona AD komputera: kto pracuje, w jakim dziale (OU), w jakich grupach i co z tego wynika. */
+function PcAdSection({ device }: { device: Device }) {
+  const { t } = useT();
+  const diagnosing = useHelpdesk((s) => s.active && s.phase === 'diagnosing');
+  const ad = activeDirectory;
+  const u = findUser(ad, device.loggedOnUser!);
+  if (!u) return null;
+  if (diagnosing)
+    return (
+      <Section title={t('adSection')}>
+        <p className="text-sm text-slate-400">{t('adHiddenInHelpdesk')}</p>
+      </Section>
+    );
+  const groups = u.groups.filter((g) => g !== 'Domain Users');
+  const folders = ad.shares.filter((s) => s.ntfs.some((n) => u.groups.includes(n.principal)));
+  const gpos = [...new Set([...gposFor(ad, u.ou), ...gposFor(ad, 'OU=Komputery')])];
+  return (
+    <Section title={t('adSection')}>
+      <KV
+        rows={[
+          [t('adUser'), <span className="text-indigo-200">{u.displayName} <span className="font-mono text-slate-500">({'FIRMA\\'}{u.sam})</span></span>],
+          [t('adDept'), <span className="font-mono">{u.ou}</span>],
+          [t('adGroups'), <span className="font-mono text-emerald-300">{groups.join(', ')}</span>],
+          [t('adFolders'), <span className="font-mono">{folders.map((f) => `${f.driveLetter ?? ''} ${f.unc}`).join(', ') || '—'}</span>],
+          ['GPO', <span className="font-mono text-sky-300">{gpos.join(', ')}</span>],
+        ]}
+      />
     </Section>
   );
 }

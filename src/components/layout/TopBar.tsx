@@ -73,6 +73,14 @@ export function TopBar() {
           <span className="hidden md:inline">Help Desk</span>
         </button>
         <button
+          onClick={() => useUi.getState().setAdOpen(true)}
+          title="Active Directory"
+          className="flex items-center gap-2 rounded-lg border border-indigo-400/40 px-2.5 py-1.5 text-xs font-semibold text-indigo-200 transition-colors hover:bg-indigo-400/10"
+        >
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><rect x="5.5" y="1.5" width="5" height="3.5" rx="1" /><rect x="1.5" y="11" width="5" height="3.5" rx="1" /><rect x="9.5" y="11" width="5" height="3.5" rx="1" /><path d="M8 5v3M4 11V8h8v3" /></svg>
+          <span className="hidden md:inline">Active Directory</span>
+        </button>
+        <button
           onClick={() => useUi.getState().setAboutOpen(true)}
           title={t('about')}
           className="flex items-center gap-2 rounded-lg border border-ink-600 px-2.5 py-1.5 text-xs text-slate-300 transition-colors hover:bg-ink-800"

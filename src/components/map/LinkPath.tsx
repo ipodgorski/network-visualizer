@@ -46,6 +46,11 @@ export const LinkPath = memo(function LinkPath({ topo, link, selected, dimmed, u
       ? `${Math.round(utilization * 100)}% · ${bandwidthLabel(link)}`
       : bandwidthLabel(link) + (kind.kind === 'trunk' ? ' · trunk' : '');
 
+  // Łącza do komputerów są liczne i jednakowe (1 Gb/s) – ich etykiety pokazujemy tylko, gdy coś znaczą,
+  // żeby mapa była czytelna
+  const toEndpoint = [link.a.device, link.b.device].some((id) => topo.devices.find((d) => d.id === id)?.layout.layer === 4);
+  const showLabel = !toEndpoint || selected || down || (loaded && utilization >= 0.5);
+
   return (
     <g opacity={dimmed ? 0.35 : 1} style={{ transition: 'opacity 300ms' }}>
       {/* Szeroka, niewidoczna ścieżka ułatwia kliknięcie (także palcem) */}
@@ -73,12 +78,12 @@ export const LinkPath = memo(function LinkPath({ topo, link, selected, dimmed, u
         style={{ transition: 'stroke 400ms, stroke-width 400ms' }}
         pointerEvents="none"
       />
-      <g transform={`translate(${mid.x} ${mid.y})`} pointerEvents="none">
+      {showLabel && <g transform={`translate(${mid.x} ${mid.y})`} pointerEvents="none">
         <rect x={-label.length * 3.1 - 6} y={-9} width={label.length * 6.2 + 12} height={18} rx={9} fill="#0a1020" fillOpacity={0.92} stroke={color} strokeOpacity={0.45} />
         <text textAnchor="middle" y={4} fontSize={10} fill="#94a3b8" fontFamily="var(--font-mono)">
           {label}
         </text>
-      </g>
+      </g>}
     </g>
   );
 });

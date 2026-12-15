@@ -50,6 +50,10 @@ vlan 30
  name KSIEGOWOSC
 vlan 40
  name GOSCIE
+vlan 50
+ name IT
+vlan 60
+ name SPRZEDAZ
 vlan 99
  name ZARZADZANIE
 vlan 999
@@ -88,6 +92,14 @@ interface Vlan40
  ip helper-address 10.10.10.10
  ip access-group GOSCIE-IN in
 !
+interface Vlan50
+ ip address 10.10.50.1 255.255.255.0
+ ip helper-address 10.10.10.10
+!
+interface Vlan60
+ ip address 10.10.60.1 255.255.255.0
+ ip helper-address 10.10.10.10
+!
 interface Vlan99
  ip address 10.10.99.1 255.255.255.0`,
   },
@@ -108,6 +120,8 @@ interface GigabitEthernet1/0/2
  switchport mode trunk
  switchport trunk native vlan 999
  switchport trunk allowed vlan 30,99
+!
+! Gi1/0/4 → SW-IT (vlan 50,99), Gi1/0/5 → SW-SPRZED (vlan 60,99) – analogicznie
 !
 interface range TenGigabitEthernet1/1/1 - 2
  description Serwery
@@ -134,7 +148,11 @@ interface Vlan40
     id: 'access-ports',
     language: 'cisco',
     title: { pl: 'Porty dostępowe, PortFast, BPDU Guard', en: 'Access ports, PortFast, BPDU Guard' },
-    code: `interface range GigabitEthernet1/0/1 - 3
+    description: {
+      pl: 'Przykład z SW-BIURO. Pozostałe przełączniki działów wyglądają tak samo, zmienia się tylko numer VLAN-u i adres w VLAN 99.',
+      en: 'Example from SW-BIURO. The other department switches are the same, only the VLAN number and the VLAN 99 address change.',
+    },
+    code: `interface range GigabitEthernet1/0/1 - 4
  switchport mode access
  switchport access vlan 20
  spanning-tree portfast
@@ -168,12 +186,14 @@ Install-ADDSForest -DomainName "firma.local" -DomainNetbiosName "FIRMA" \`
     language: 'powershell',
     title: { pl: 'Jednostki organizacyjne, grupy i użytkownicy', en: 'OUs, groups and users' },
     code: `$base = "DC=firma,DC=local"
-"Biuro","Ksiegowosc","Komputery","Serwery" | ForEach-Object {
+"Biuro","Ksiegowosc","IT","Sprzedaz","Komputery","Serwery" | ForEach-Object {
   New-ADOrganizationalUnit -Name $_ -Path $base -ProtectedFromAccidentalDeletion $true
 }
 
 New-ADGroup -Name "GG_Biuro"      -GroupScope Global -Path "OU=Biuro,$base"
 New-ADGroup -Name "GG_Ksiegowosc" -GroupScope Global -Path "OU=Ksiegowosc,$base"
+New-ADGroup -Name "GG_IT"         -GroupScope Global -Path "OU=IT,$base"
+New-ADGroup -Name "GG_Sprzedaz"   -GroupScope Global -Path "OU=Sprzedaz,$base"
 
 New-ADUser -Name "Joanna Kowalska" -SamAccountName jkowalska \`
   -UserPrincipalName jkowalska@firma.local -Path "OU=Biuro,$base" \`
@@ -190,6 +210,7 @@ Add-DhcpServerv4Scope -Name "Biuro" -StartRange 10.10.20.100 -EndRange 10.10.20.
   -SubnetMask 255.255.255.0 -LeaseDuration 8.00:00:00
 Set-DhcpServerv4OptionValue -ScopeId 10.10.20.0 -Router 10.10.20.1 \`
   -DnsServer 10.10.10.10 -DnsDomain firma.local
+# Tak samo dla Ksiegowosc (10.10.30.0), IT (10.10.50.0) i Sprzedaz (10.10.60.0)
 
 # Zakres gości: krótka dzierżawa, publiczny DNS
 Add-DhcpServerv4Scope -Name "Goscie" -StartRange 10.10.40.100 -EndRange 10.10.40.250 \`

@@ -1,5 +1,6 @@
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import { AboutModal } from './components/layout/AboutModal';
+import { AdPanel } from './components/layout/AdPanel';
 import { TopBar } from './components/layout/TopBar';
 import { NetworkMap } from './components/map/NetworkMap';
 import { SidePanel } from './components/panels/SidePanel';
@@ -57,6 +58,7 @@ export default function App() {
         <SidePanel />
         <SummaryModal />
         <AboutModal />
+        <AdPanel />
       </main>
     </div>
     </MotionConfig>

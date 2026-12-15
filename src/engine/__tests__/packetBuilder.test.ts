@@ -40,7 +40,7 @@ describe('ścieżki i warstwy pakietu', () => {
       src: { ip: '0.0.0.0', port: 68 }, dst: { ip: '255.255.255.255', port: 67 },
     });
     const targets = pkts.map((p) => p.hops.at(-1)!.to).sort();
-    expect(targets).toEqual(['PC-BIURO-02', 'PRN-BIURO', 'SW-CORE']);
+    expect(targets).toEqual(['PC-BIURO-02', 'PC-BIURO-03', 'PRN-BIURO', 'SW-CORE']);
     expect(pkts[0].hops[0].layers.ethernet.dstMac).toBe(BROADCAST_MAC);
   });
 });

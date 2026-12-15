@@ -9,18 +9,18 @@ import type { ClientGroup, DeviceId, LoadProfile } from '../types';
  * Jak użytkownicy rozkładają się na komputery z mapy.
  * UPROSZCZENIE: każdy PC na mapie reprezentuje grupę stanowisk w swoim VLAN-ie.
  */
+/** Wszystkie komputery firmowe z mapy (stacje w domenie). */
+const domainPcs: DeviceId[] = [
+  'PC-BIURO-01', 'PC-BIURO-02', 'PC-BIURO-03',
+  'PC-KSIEG-01', 'PC-KSIEG-02', 'PC-KSIEG-03',
+  'PC-IT-01', 'PC-IT-02', 'PC-IT-03',
+  'PC-SPRZED-01', 'PC-SPRZED-02', 'PC-SPRZED-03',
+];
+
 export const clientGroups: Record<ClientGroup, { device: DeviceId; share: number }[]> = {
-  all: [
-    { device: 'PC-BIURO-01', share: 0.3 },
-    { device: 'PC-BIURO-02', share: 0.3 },
-    { device: 'PC-KSIEG-01', share: 0.25 },
-    { device: 'GOSC-LAPTOP', share: 0.15 },
-  ],
-  domain: [
-    { device: 'PC-BIURO-01', share: 0.35 },
-    { device: 'PC-BIURO-02', share: 0.35 },
-    { device: 'PC-KSIEG-01', share: 0.3 },
-  ],
+  // Goście generują ~16% ruchu do internetu, reszta rozkłada się równo na PC firmowe
+  all: [...domainPcs.map((device) => ({ device, share: 0.84 / domainPcs.length })), { device: 'GOSC-LAPTOP', share: 0.16 }],
+  domain: domainPcs.map((device) => ({ device, share: 1 / domainPcs.length })),
 };
 
 export const loadProfiles: LoadProfile[] = [

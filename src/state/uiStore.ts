@@ -10,6 +10,8 @@ interface UiState {
   idleTraffic: boolean;
   legendOpen: boolean;
   aboutOpen: boolean;
+  adOpen: boolean;
+  setAdOpen: (open: boolean) => void;
   setAboutOpen: (open: boolean) => void;
   /** Pakiet otwarty w inspektorze („mini Wireshark”) i wybrany skok. */
   inspected: { packet: Packet; hop: number } | null;
@@ -28,7 +30,7 @@ export const useUi = create<UiState>((set) => ({
   lang: savedLang === 'en' ? 'en' : 'pl',
   selection: null,
   idleTraffic: true,
-  legendOpen: typeof window !== 'undefined' ? window.innerWidth >= 1280 : true,
+  legendOpen: typeof window !== 'undefined' ? window.innerWidth >= 1700 : true,
   setLang: (lang) => {
     localStorage.setItem('lang', lang);
     document.documentElement.lang = lang;
@@ -42,5 +44,7 @@ export const useUi = create<UiState>((set) => ({
   toggleIdle: () => set((s) => ({ idleTraffic: !s.idleTraffic })),
   setLegendOpen: (legendOpen) => set({ legendOpen }),
   aboutOpen: false,
+  adOpen: false,
+  setAdOpen: (adOpen) => set({ adOpen }),
   setAboutOpen: (aboutOpen) => set({ aboutOpen }),
 }));

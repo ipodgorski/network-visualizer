@@ -68,6 +68,18 @@ export const DeviceNode = memo(function DeviceNode({ topo, device, selected, hig
       <text y={half + 33} textAnchor="middle" fontSize={11} fill={TONE[sub.tone]} stroke="#060a13" strokeWidth={4} strokeLinejoin="round" paintOrder="stroke" fontFamily="var(--font-mono)">
         {sub.text}
       </text>
+      {/* Kto jest zalogowany (konto z Active Directory) */}
+      {device.loggedOnUser && (
+        <g transform={`translate(0 ${half + 47})`} fill="#a5b4fc">
+          <text textAnchor="middle" x={6} fontSize={10.5} stroke="#060a13" strokeWidth={4} strokeLinejoin="round" paintOrder="stroke" fontFamily="var(--font-mono)">
+            {device.loggedOnUser}
+          </text>
+          <g transform={`translate(${-device.loggedOnUser.length * 3.2 - 8} -8)`} stroke="#060a13" strokeWidth={0}>
+            <circle cx={3.5} cy={2.5} r={2.2} />
+            <path d="M0 9c0-2.2 1.6-3.6 3.5-3.6S7 6.8 7 9z" />
+          </g>
+        </g>
+      )}
     </g>
   );
 });
