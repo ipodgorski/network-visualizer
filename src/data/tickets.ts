@@ -22,6 +22,7 @@ export const tickets: Ticket[] = [
         id: 'dns-8888',
         faults: [{ type: 'setDns', device: 'PC-BIURO-01', dns: ['8.8.8.8'] }],
         correctFix: 'dns-auto',
+        inShort: { pl: 'Ktoś wpisał na komputerze Joanny „internetowy” DNS 8.8.8.8. On nie zna firmowej domeny, więc komputer nie może znaleźć serwera logowania.', en: 'Someone set an "internet" DNS 8.8.8.8 on Joanna\'s PC. It doesn\'t know the company domain, so the PC can\'t find the logon server.' },
         rootCause: {
           pl: 'Na karcie sieciowej ręcznie ustawiono DNS 8.8.8.8. Publiczny DNS nie zna strefy firma.local, więc zapytanie SRV _ldap._tcp.dc._msdcs.firma.local „ucieka” do internetu i wraca z NXDOMAIN – komputer nie znajduje kontrolera domeny. Ping po IP do DC01 działa, po nazwie – nie.',
           en: 'DNS 8.8.8.8 was set manually on the adapter. Public DNS does not know firma.local, so the SRV query _ldap._tcp.dc._msdcs.firma.local "escapes" to the internet and returns NXDOMAIN – the PC cannot find a domain controller. Ping to DC01 by IP works, by name it does not.',
@@ -60,6 +61,7 @@ export const tickets: Ticket[] = [
           { type: 'apipa', device: 'PC-BIURO-01' },
         ],
         correctFix: 'start-dhcp',
+        inShort: { pl: 'Na serwerze DC01 zatrzymała się usługa, która rozdaje adresy IP. Komputer Joanny nie dostał adresu, więc nie ma sieci.', en: 'The service that hands out IP addresses stopped on DC01. Joanna\'s PC didn\'t get an address, so it has no network.' },
         rootCause: {
           pl: 'Usługa DHCP Server na DC01 jest zatrzymana. Komputer po weekendzie nie odnowił dzierżawy i nadał sobie adres APIPA 169.254.x.x (bez bramy). Kolega ma jeszcze ważną 8-dniową dzierżawę, dlatego u niego działa – za kilka dni padliby wszyscy.',
           en: 'The DHCP Server service on DC01 is stopped. After the weekend the PC could not renew its lease and self-assigned an APIPA 169.254.x.x address (no gateway). The colleague still has a valid 8-day lease, which is why it works for him – in a few days everyone would be down.',
@@ -73,6 +75,7 @@ export const tickets: Ticket[] = [
           { type: 'apipa', device: 'PC-BIURO-01' },
         ],
         correctFix: 'add-helper',
+        inShort: { pl: 'Z przełącznika głównego zniknęło ustawienie, które przekazuje prośby o adres do DC01. Komputer nie dostał adresu IP.', en: 'The setting that forwards address requests to DC01 disappeared from the core switch. The PC didn\'t get an IP address.' },
         rootCause: {
           pl: 'Z interfejsu Vlan20 na SW-CORE zniknęło „ip helper-address 10.10.10.10” (np. po zmianie konfiguracji w piątek). Broadcast DHCP Discover nie przechodzi przez router, więc nie trafia do DC01 – komputer dostaje APIPA 169.254.x.x. Usługa DHCP działa, inne VLAN-y mają adresy.',
           en: '"ip helper-address 10.10.10.10" disappeared from Vlan20 on SW-CORE (e.g. after a Friday config change). The DHCP Discover broadcast is not forwarded by the router, so it never reaches DC01 – the PC gets APIPA 169.254.x.x. The DHCP service is running, other VLANs have addresses.',
@@ -108,6 +111,7 @@ export const tickets: Ticket[] = [
         id: 'not-in-group',
         faults: [{ type: 'removeFromGroup', user: 'awisniewska', group: 'GG_Ksiegowosc' }],
         correctFix: 'add-group',
+        inShort: { pl: 'Anna wypadła z grupy Księgowości w AD. Sieć działa, ale serwer plików jej nie wpuszcza, bo nie jest w tej grupie.', en: 'Anna was removed from the Accounting group in AD. The network works, but the file server won\'t let her in because she\'s not in that group.' },
         rootCause: {
           pl: 'Podczas porządków w AD użytkowniczka wypadła z grupy GG_Ksiegowosc. Uprawnienia udziału i NTFS do \\\\FS01\\Ksiegowosc ma tylko ta grupa, a GPO mapuje dysk K: tylko jej członkom (item-level targeting). Sieć działa poprawnie – to problem uprawnień.',
           en: 'During the AD clean-up the user was dropped from GG_Ksiegowosc. Only that group has share and NTFS permissions to \\\\FS01\\Ksiegowosc, and the GPO maps drive K: only for its members (item-level targeting). The network is fine – it is a permissions problem.',
@@ -143,6 +147,7 @@ export const tickets: Ticket[] = [
         id: 'lockout',
         faults: [{ type: 'lockout', user: 'pnowak' }],
         correctFix: 'unlock',
+        inShort: { pl: 'Piotr kilka razy wpisał złe hasło (telefon też próbował starym), więc AD zablokował konto na 15 minut.', en: 'Piotr typed a wrong password several times (his phone also tried an old one), so AD locked the account for 15 minutes.' },
         rootCause: {
           pl: 'Polityka domeny blokuje konto po 5 błędnych hasłach na 15 minut. Część prób pochodziła z telefonu ze starym hasłem do poczty – po odblokowaniu trzeba je tam zaktualizować, inaczej konto zaraz zablokuje się ponownie.',
           en: 'Domain policy locks the account for 15 minutes after 5 bad passwords. Some attempts came from the phone with the old mail password – after unlocking it must be updated there or the account locks again.',
@@ -171,6 +176,7 @@ export const tickets: Ticket[] = [
           protocol: 'KERBEROS', from: 'PC-BIURO-02', to: 'DC01', transport: 'TCP', tcpFlags: 'PSH, ACK',
           src: { ip: '10.10.20.102', port: 50211 }, dst: { ip: '10.10.10.10', port: 88 },
           app: { protocol: 'KERBEROS', summary: { pl: 'AS-REQ pnowak@FIRMA.LOCAL', en: 'AS-REQ pnowak@FIRMA.LOCAL' } },
+          simple: { pl: 'Piotr loguje się jeszcze raz. Konto jest już odblokowane.', en: 'Piotr logs on again. The account is unlocked now.' },
           explanation: { pl: 'Przed odblokowaniem KDC odpowiadał błędem KDC_ERR_CLIENT_REVOKED (konto zablokowane). Teraz flaga lockout jest zdjęta, a licznik błędnych haseł wyzerowany.', en: 'Before unlocking the KDC replied KDC_ERR_CLIENT_REVOKED (account locked). Now the lockout flag is cleared and the bad password count reset.' },
         },
         {
@@ -179,6 +185,7 @@ export const tickets: Ticket[] = [
           protocol: 'KERBEROS', from: 'DC01', to: 'PC-BIURO-02', transport: 'TCP', tcpFlags: 'PSH, ACK',
           src: { ip: '10.10.10.10', port: 88 }, dst: { ip: '10.10.20.102', port: 50211 },
           app: { protocol: 'KERBEROS', summary: { pl: 'AS-REP: TGT dla pnowak', en: 'AS-REP: TGT for pnowak' } },
+          simple: { pl: 'Hasło się zgadza, DC01 wpuszcza Piotra. Jeszcze tylko nowe hasło w telefonie.', en: 'The password matches and DC01 lets Piotr in. Just update the password on the phone.' },
           explanation: { pl: 'Logowanie działa. Na koniec: zaktualizuj hasło w telefonie, inaczej po kilku próbach synchronizacji poczty konto znowu się zablokuje.', en: 'Sign-in works. Finally: update the password on the phone, otherwise mail sync will lock the account again after a few tries.' },
         },
       ],
@@ -203,6 +210,7 @@ export const tickets: Ticket[] = [
           { type: 'apipa', device: 'PC-BIURO-02' },
         ],
         correctFix: 'set-vlan20',
+        inShort: { pl: 'Ktoś przełączył gniazdko przy biurku do sieci Księgowości. Komputer Piotra trafił do złej sieci i nikt mu nie odpowiada.', en: 'Someone moved the desk\'s wall port to the Accounting network. Piotr\'s PC ended up in the wrong network and nobody answers it.' },
         rootCause: {
           pl: 'Port Gi1/0/2 na SW-BIURO przypisano do VLAN 30 (Księgowość). VLAN 30 nie jest przepuszczany przez trunk SW-BIURO ↔ SW-CORE (allowed 20,99), więc komputer jest sam w swojej domenie rozgłoszeniowej: brak DHCP → APIPA, brak bramy. Usługi i reszta sieci działają poprawnie.',
           en: 'Port Gi1/0/2 on SW-BIURO was assigned to VLAN 30 (Accounting). VLAN 30 is not allowed on the SW-BIURO ↔ SW-CORE trunk (allowed 20,99), so the PC is alone in its broadcast domain: no DHCP → APIPA, no gateway. Services and the rest of the network are fine.',
@@ -213,6 +221,7 @@ export const tickets: Ticket[] = [
         id: 'err-disabled',
         faults: [{ type: 'errDisabled', device: 'SW-BIURO', iface: 'Gi1/0/2' }],
         correctFix: 'shut-noshut',
+        inShort: { pl: 'Ktoś podłączył pod biurkiem mały przełącznik. Przełącznik w szafie uznał to za zagrożenie i wyłączył gniazdko.', en: 'Someone plugged a small switch in under the desk. The switch in the rack saw it as a threat and shut the port down.' },
         rootCause: {
           pl: 'Port Gi1/0/2 jest w stanie err-disabled: BPDU Guard wykrył ramki BPDU – ktoś podłączył pod biurkiem mały przełącznik. Port jest wyłączony, więc karta sieciowa widzi „Media disconnected”. Trzeba usunąć urządzenie i podnieść port (shutdown / no shutdown).',
           en: 'Port Gi1/0/2 is err-disabled: BPDU Guard saw BPDUs – someone plugged a small switch under the desk. The port is shut, so the adapter shows "Media disconnected". Remove the device and bounce the port (shutdown / no shutdown).',
@@ -241,6 +250,7 @@ export const tickets: Ticket[] = [
           protocol: 'ICMP', from: 'PC-BIURO-02', to: 'SW-CORE', transport: 'ICMP',
           src: { ip: '10.10.20.102' }, dst: { ip: '10.10.20.1' },
           app: { protocol: 'ICMP', summary: { pl: 'ICMP Echo Request', en: 'ICMP Echo Request' } },
+          simple: { pl: 'Gniazdko jest naprawione. Komputer dostał adres i „widzi” bramę sieci.', en: 'The port is fixed. The PC got an address and can reach the network gateway.' },
           explanation: { pl: 'Port znowu jest w VLAN 20 i w stanie connected. Komputer odnowił adres z DHCP (10.10.20.102) i osiąga bramę – SVI Vlan20 na SW-CORE.', en: 'The port is back in VLAN 20 and connected. The PC renewed its DHCP address (10.10.20.102) and reaches the gateway – SVI Vlan20 on SW-CORE.' },
         },
         {
@@ -249,6 +259,7 @@ export const tickets: Ticket[] = [
           protocol: 'DNS', from: 'PC-BIURO-02', to: 'DC01', transport: 'UDP',
           src: { ip: '10.10.20.102', port: 59110 }, dst: { ip: '10.10.10.10', port: 53 },
           app: { protocol: 'DNS', summary: { pl: 'DNS Query A fs01.firma.local', en: 'DNS Query A fs01.firma.local' } },
+          simple: { pl: 'Komputer znowu rozmawia z serwerami firmy: działają dyski, drukarka i logowanie.', en: 'The PC talks to company servers again: drives, printer and logon work.' },
           explanation: { pl: 'Routing między VLAN-ami działa – stanowisko ma znowu dostęp do domeny, dysków i drukarki.', en: 'Inter-VLAN routing works – the desk has access to the domain, drives and printer again.' },
         },
       ],

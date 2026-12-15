@@ -34,10 +34,10 @@ export function TopBar() {
           onClick={toggleIdle}
           aria-pressed={idle}
           title={t('idleTraffic')}
-          className="hidden items-center gap-2 rounded-lg border border-ink-600 px-2.5 py-1.5 text-xs text-slate-300 transition-colors hover:border-ink-600 hover:bg-ink-800 sm:flex"
+          className="hidden shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border border-ink-600 px-2.5 py-1.5 text-xs text-slate-300 transition-colors hover:border-ink-600 hover:bg-ink-800 sm:flex"
         >
           <span className={`h-2 w-2 rounded-full ${idle ? 'bg-emerald-400 shadow-[0_0_8px] shadow-emerald-400' : 'bg-slate-600'}`} />
-          {t('idleTraffic')}
+          <span className="hidden xl:inline">{t('idleTraffic')}</span>
         </button>
         <button
           onClick={() => {
@@ -50,10 +50,10 @@ export function TopBar() {
           }}
           aria-pressed={loadOpen}
           title={t('loadButton')}
-          className={`flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs transition-colors ${loadOpen ? 'border-orange-400/60 bg-orange-400/10 text-orange-200' : 'border-ink-600 text-slate-300 hover:bg-ink-800'}`}
+          className={`flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-xs transition-colors ${loadOpen ? 'border-orange-400/60 bg-orange-400/10 text-orange-200' : 'border-ink-600 text-slate-300 hover:bg-ink-800'}`}
         >
           <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><path d="M2 13.5h12M4 11V8M8 11V4M12 11V6.5" /></svg>
-          <span className="hidden md:inline">{t('loadButton')}</span>
+          <span className="hidden lg:inline">{t('loadButton')}</span>
         </button>
         <button
           onClick={() => {
@@ -67,7 +67,7 @@ export function TopBar() {
           }}
           aria-pressed={hdActive}
           title={t('helpdesk')}
-          className={`flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors ${hdActive ? 'border-emerald-400/60 bg-emerald-400/10 text-emerald-200' : 'border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/10'}`}
+          className={`flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors ${hdActive ? 'border-emerald-400/60 bg-emerald-400/10 text-emerald-200' : 'border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/10'}`}
         >
           <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9V8a5 5 0 0 1 10 0v1M3 9h2v4H3.5a.5.5 0 0 1-.5-.5zM13 9h-2v4h1.5a.5.5 0 0 0 .5-.5zM11 13c0 1-1 1.5-3 1.5" /></svg>
           <span className="hidden md:inline">Help Desk</span>
@@ -75,7 +75,7 @@ export function TopBar() {
         <button
           onClick={() => useUi.getState().setAdOpen(true)}
           title="Active Directory"
-          className="flex items-center gap-2 rounded-lg border border-indigo-400/40 px-2.5 py-1.5 text-xs font-semibold text-indigo-200 transition-colors hover:bg-indigo-400/10"
+          className="flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border border-indigo-400/40 px-2.5 py-1.5 text-xs font-semibold text-indigo-200 transition-colors hover:bg-indigo-400/10"
         >
           <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><rect x="5.5" y="1.5" width="5" height="3.5" rx="1" /><rect x="1.5" y="11" width="5" height="3.5" rx="1" /><rect x="9.5" y="11" width="5" height="3.5" rx="1" /><path d="M8 5v3M4 11V8h8v3" /></svg>
           <span className="hidden md:inline">Active Directory</span>
@@ -83,10 +83,10 @@ export function TopBar() {
         <button
           onClick={() => useUi.getState().setAboutOpen(true)}
           title={t('about')}
-          className="flex items-center gap-2 rounded-lg border border-ink-600 px-2.5 py-1.5 text-xs text-slate-300 transition-colors hover:bg-ink-800"
+          className="flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border border-ink-600 px-2.5 py-1.5 text-xs text-slate-300 transition-colors hover:bg-ink-800"
         >
           <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><circle cx="8" cy="8" r="6.2" /><path d="M8 7.2V11M8 4.9v.1" /></svg>
-          <span className="hidden xl:inline">{t('about')}</span>
+          <span className="hidden 2xl:inline">{t('about')}</span>
         </button>
         <div className="flex overflow-hidden rounded-lg border border-ink-600 text-xs font-semibold">
           {(['pl', 'en'] as const).map((l) => (

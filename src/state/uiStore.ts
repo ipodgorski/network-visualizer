@@ -10,6 +10,9 @@ interface UiState {
   idleTraffic: boolean;
   legendOpen: boolean;
   aboutOpen: boolean;
+  /** Czy pokazywać szczegóły techniczne kroków scenariusza (zapamiętane). */
+  techDetails: boolean;
+  toggleTechDetails: () => void;
   adOpen: boolean;
   setAdOpen: (open: boolean) => void;
   setAboutOpen: (open: boolean) => void;
@@ -44,6 +47,12 @@ export const useUi = create<UiState>((set) => ({
   toggleIdle: () => set((s) => ({ idleTraffic: !s.idleTraffic })),
   setLegendOpen: (legendOpen) => set({ legendOpen }),
   aboutOpen: false,
+  techDetails: typeof localStorage !== 'undefined' && localStorage.getItem('techDetails') === '1',
+  toggleTechDetails: () =>
+    set((s) => {
+      localStorage.setItem('techDetails', s.techDetails ? '0' : '1');
+      return { techDetails: !s.techDetails };
+    }),
   adOpen: false,
   setAdOpen: (adOpen) => set({ adOpen }),
   setAboutOpen: (aboutOpen) => set({ aboutOpen }),

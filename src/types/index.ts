@@ -276,6 +276,9 @@ export interface ScenarioStep {
   /** Flagi TCP pokazywane w inspektorze, np. 'SYN', 'ACK, PSH'. */
   tcpFlags?: string;
   app: AppLayer;
+  /** Opis „po ludzku” – widoczny zawsze. */
+  simple?: LocalizedText;
+  /** Opis techniczny – w rozwijanych „Szczegółach technicznych”. */
   explanation: LocalizedText;
   sideEffects?: SideEffect[];
   /** Jawnie opisane uproszczenie względem rzeczywistości. */
@@ -348,6 +351,8 @@ export interface TicketVariant {
   id: string;
   faults: Fault[];
   correctFix: string;
+  /** Przyczyna jednym-dwoma zdaniami, bez żargonu. */
+  inShort: LocalizedText;
   rootCause: LocalizedText;
   /** Idealna ścieżka diagnozy – pokazywana w podsumowaniu. */
   idealPath: string[];

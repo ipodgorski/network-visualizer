@@ -17,6 +17,8 @@ const fmt = (e: Endpoint) => (e.port !== undefined ? `${e.ip}:${e.port}` : e.ip)
 export function ScenarioPlayer() {
   const { t, lt } = useT();
   const s = useScenario();
+  const tech = useUi((u) => u.techDetails);
+  const toggleTech = useUi((u) => u.toggleTechDetails);
   const scenario = getScenario(s.scenarioId);
   const inspect = useUi((u) => u.inspect);
   const verifying = useHelpdesk((h) => h.active && h.phase === 'verifying');
@@ -91,20 +93,35 @@ export function ScenarioPlayer() {
               <span className="rounded-md px-1.5 py-0.5 font-semibold" style={{ color, background: `${color}1f`, border: `1px solid ${color}55` }}>
                 {PROTOCOL_LABELS[step.protocol]}
               </span>
-              <span className="rounded-md border border-ink-600 px-1.5 py-0.5 text-slate-400">{step.transport}</span>
-              <span className="text-slate-200">{fmt(step.src)}</span>
+              <span className="text-slate-300">{step.from}</span>
               <span className="text-slate-500">→</span>
-              <span className="text-slate-200">{fmt(step.dst)}</span>
+              <span className="text-slate-300">{step.to}</span>
               {step.broadcast && <span className="rounded-md border border-amber-500/40 px-1.5 py-0.5 text-amber-300">{t('broadcast')}</span>}
             </div>
-            <p className="mt-1 font-mono text-[11px] text-slate-500">
-              {step.from} → {step.to} · {lt(step.app.summary)}
-            </p>
-            <p className="mt-2.5 max-h-28 overflow-y-auto text-sm leading-relaxed text-slate-300 scrollbar-thin md:max-h-none">{lt(step.explanation)}</p>
-            {step.simplification && (
-              <p className="mt-2 rounded-lg border border-ink-600 bg-ink-850 px-2.5 py-1.5 text-xs text-slate-400">
-                <span className="font-semibold text-slate-300">{t('simplification')}:</span> {lt(step.simplification)}
-              </p>
+            {/* Najpierw prosto, szczegóły techniczne po rozwinięciu */}
+            <p className="mt-2.5 max-h-32 overflow-y-auto text-[15px] leading-relaxed text-slate-200 scrollbar-thin md:max-h-none">{lt(step.simple ?? step.explanation)}</p>
+            {step.simple && (
+              <button onClick={toggleTech} aria-expanded={tech} className="mt-2 flex items-center gap-1 text-xs font-medium text-sky-300 hover:text-sky-200">
+                <svg width="10" height="10" viewBox="0 0 10 10" fill="currentColor" style={{ transform: tech ? 'rotate(90deg)' : undefined, transition: 'transform 150ms' }}><path d="M3 1.5 7.5 5 3 8.5z" /></svg>
+                {t('techDetails')}
+              </button>
+            )}
+            {(tech || !step.simple) && (
+              <div className={step.simple ? 'mt-2 rounded-lg border border-ink-700 bg-ink-850/60 p-2.5' : 'mt-1'}>
+                <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
+                  <span className="rounded-md border border-ink-600 px-1.5 py-0.5 text-slate-400">{step.transport}</span>
+                  <span className="text-slate-200">{fmt(step.src)}</span>
+                  <span className="text-slate-500">→</span>
+                  <span className="text-slate-200">{fmt(step.dst)}</span>
+                </div>
+                <p className="mt-1 font-mono text-[11px] text-slate-500">{lt(step.app.summary)}</p>
+                {step.simple && <p className="mt-2 max-h-28 overflow-y-auto text-[13px] leading-relaxed text-slate-400 scrollbar-thin md:max-h-none">{lt(step.explanation)}</p>}
+                {step.simplification && (
+                  <p className="mt-2 rounded-lg border border-ink-600 bg-ink-850 px-2.5 py-1.5 text-xs text-slate-400">
+                    <span className="font-semibold text-slate-300">{t('simplification')}:</span> {lt(step.simplification)}
+                  </p>
+                )}
+              </div>
             )}
             <NatTable scenario={sc} upTo={s.stepDone ? s.stepIndex : s.stepIndex - 1} />
           </motion.div>

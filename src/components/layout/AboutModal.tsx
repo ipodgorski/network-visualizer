@@ -20,14 +20,15 @@ const CONTENT = {
     kicker: 'O projekcie',
     title: 'Interaktywna mapa sieci firmowej z Active Directory',
     intro:
-      'Projekt portfolio na stanowisko Help Desk / IT Support. Pokazuje, jak w małej firmie płyną pakiety: od DHCP i logowania do domeny, przez udziały SMB, po NAT i ACL dla gości – oraz jak diagnozować typowe zgłoszenia użytkowników.',
+      'Projekt portfolio na stanowisko Help Desk / IT Support. To mapa sieci małej firmy z czterema działami, serwerem Active Directory i Wi-Fi dla gości. Na animacjach widać, co dzieje się w sieci, gdy pracownik włącza komputer, loguje się, otwiera folder działu albo wchodzi na stronę. Można też samemu rozwiązywać typowe zgłoszenia.',
     builtTitle: 'Co zbudowałem',
     built: [
-      'Warstwowa mapa sieci (VLAN-y, trunki 802.1Q, routing między VLAN-ami na switchu L3) z animacją pakietów.',
-      'Scenariusze krok po kroku: DHCP DORA, logowanie Kerberos, \\\\FS01\\Ksiegowosc, Internet przez NAT/PAT, blokada ACL.',
-      'Inspektor pakietów („mini Wireshark”) z MAC/IP/portami zmieniającymi się na każdym skoku.',
-      'Symulacja obciążenia łączy, wykrywanie wąskich gardeł i tryb awarii.',
-      'Tryb Help Desk: 5 zgłoszeń, symulowany terminal (ipconfig, nslookup, Get-ADUser, show interfaces…), wybór naprawy i ocena.',
+      'Mapę sieci: każdy dział w osobnym VLAN-ie, serwery DC01 i FS01, router z wyjściem do internetu, Wi-Fi dla gości.',
+      'Okno Active Directory: działy, pracownicy, ich komputery, grupy, foldery i zasady GPO.',
+      'Animacje krok po kroku: przydział adresu (DHCP), logowanie do domeny, otwarcie folderu działu, internet przez NAT, blokada gościa.',
+      'Podgląd pakietu („mini Wireshark”) dla ciekawych szczegółów technicznych.',
+      'Symulację obciążenia i awarii: co się stanie, gdy padnie kabel albo serwer.',
+      'Tryb Help Desk: 5 zgłoszeń, terminal z poleceniami Windows i Cisco, wybór naprawy i ocena.',
     ],
     basisTitle: 'Na czym się opiera',
     basis:
@@ -43,14 +44,15 @@ const CONTENT = {
     kicker: 'About',
     title: 'Interactive corporate network map with Active Directory',
     intro:
-      'A portfolio project for a Help Desk / IT Support role. It shows how packets flow in a small company network, from DHCP and domain logon through SMB shares to NAT and guest ACLs, and how to troubleshoot typical user tickets.',
+      'A portfolio project for a Help Desk / IT Support role. It is a map of a small company network with four departments, an Active Directory server and guest Wi-Fi. Animations show what happens on the network when an employee starts a PC, logs on, opens a department folder or visits a website. You can also solve typical tickets yourself.',
     builtTitle: 'What I built',
     built: [
-      'Layered network map (VLANs, 802.1Q trunks, inter-VLAN routing on an L3 switch) with animated packets.',
-      'Step-by-step scenarios: DHCP DORA, Kerberos logon, \\\\FS01\\Ksiegowosc, Internet via NAT/PAT, ACL block.',
-      'Packet inspector ("mini Wireshark") with MAC/IP/ports changing on every hop.',
-      'Link load simulation, bottleneck detection and failure mode.',
-      'Help Desk mode: 5 tickets, simulated terminal (ipconfig, nslookup, Get-ADUser, show interfaces…), fix selection and scoring.',
+      'A network map: each department in its own VLAN, DC01 and FS01 servers, a router to the internet, guest Wi-Fi.',
+      'An Active Directory window: departments, people, their PCs, groups, folders and GPO rules.',
+      'Step-by-step animations: getting an address (DHCP), domain logon, opening a department folder, internet via NAT, blocking a guest.',
+      'A packet viewer ("mini Wireshark") for the technical details.',
+      'Load and failure simulation: what happens when a cable or a server goes down.',
+      'Help Desk mode: 5 tickets, a terminal with Windows and Cisco commands, fix selection and scoring.',
     ],
     basisTitle: 'Based on',
     basis:

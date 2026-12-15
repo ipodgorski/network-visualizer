@@ -243,7 +243,7 @@ export const topology: Topology = {
       id: 'PC-BIURO-01',
       hostname: 'PC-BIURO-01',
       kind: 'pc',
-      role: { pl: 'Stacja robocza – biuro', en: 'Workstation – office' },
+      role: { pl: 'Komputer – biuro', en: 'Workstation – office' },
       os: 'Windows 11 Pro',
       vlan: 20,
       interfaces: [
@@ -263,7 +263,7 @@ export const topology: Topology = {
       id: 'PC-BIURO-02',
       hostname: 'PC-BIURO-02',
       kind: 'pc',
-      role: { pl: 'Stacja robocza – biuro', en: 'Workstation – office' },
+      role: { pl: 'Komputer – biuro', en: 'Workstation – office' },
       os: 'Windows 11 Pro',
       vlan: 20,
       interfaces: [
@@ -338,7 +338,7 @@ export const topology: Topology = {
       id: 'PC-KSIEG-01',
       hostname: 'PC-KSIEG-01',
       kind: 'pc',
-      role: { pl: 'Stacja robocza – księgowość', en: 'Workstation – accounting' },
+      role: { pl: 'Komputer – księgowość', en: 'Workstation – accounting' },
       os: 'Windows 11 Pro',
       vlan: 30,
       interfaces: [

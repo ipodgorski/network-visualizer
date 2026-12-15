@@ -1,6 +1,6 @@
 # Wizualizator sieci firmowej z Active Directory
 
-Interaktywna, animowana mapa małej sieci firmowej z domeną `firma.local`. Pokazuje krok po kroku, jak płyną pakiety (DHCP, DNS, Kerberos, LDAP, SMB, NAT, ACL), pozwala symulować obciążenie i awarie, a w trybie **Help Desk** rozwiązywać realistyczne zgłoszenia użytkowników w symulowanym terminalu.
+Interaktywna, animowana mapa sieci małej firmy: cztery działy (Biuro, Księgowość, IT, Sprzedaż) po trzy komputery, serwer **Active Directory** (DC01), serwer plików (FS01), router z wyjściem do internetu i Wi-Fi dla gości. Animacje pokazują prostym językiem, co dzieje się w sieci, gdy pracownik włącza komputer, loguje się do domeny, otwiera folder działu albo wchodzi na stronę. Szczegóły techniczne (DHCP, DNS, Kerberos, LDAP, SMB, NAT, ACL) są pod ręką po rozwinięciu. W trybie **Help Desk** można rozwiązywać realistyczne zgłoszenia w symulowanym terminalu.
 
 Projekt portfolio na stanowisko **Help Desk / IT Support**. Topologia i konfiguracje odwzorowują moje laboratorium: sieć z Cisco Packet Tracer oraz Windows Server 2022 z AD DS, DNS, DHCP, GPO i udziałami plików.
 
@@ -14,9 +14,10 @@ Projekt portfolio na stanowisko **Help Desk / IT Support**. Topologia i konfigur
 
 | | |
 |---|---|
-| **Mapa sieci** | Warstwy Internet → router → switch L3 → switche dostępowe → stacje. Strefy VLAN, trunki 802.1Q, łącza 10G/1G/Wi-Fi, ruch w tle, zoom i przesuwanie (także pinch). Na telefonie w pionie mapa przechodzi w układ pionowy. |
+| **Mapa sieci** | Internet → router → przełącznik główny (L3) → przełączniki działów → komputery. Każdy dział w swoim VLAN-ie, pod każdym komputerem login zalogowanej osoby z AD. Ruch w tle, zoom i przesuwanie (także pinch). Na telefonie w pionie mapa przechodzi w układ pionowy. |
+| **Active Directory** | Okno, które prostym językiem tłumaczy, czym jest AD i gdzie jest na mapie. Działy (OU), pracownicy z ich komputerami (klik pokazuje komputer na mapie), grupy, foldery na FS01 i zasady GPO. Panel każdego komputera pokazuje też jego stronę AD. |
 | **Panel urządzenia** | Interfejsy, VLAN-y, adresy, usługi, użytkownicy i GPO z AD. Fragmenty konfiguracji (Cisco IOS, PowerShell) z przyciskiem „Kopiuj”. |
-| **Scenariusze** | DHCP DORA (z relay i sondą ARP), logowanie do domeny (DNS SRV → Kerberos AS/TGS → LDAP → GPO przez SMB), dostęp do `\\FS01\Ksiegowosc`, Internet przez NAT/PAT, blokada gościa przez ACL. Play / Pauza / Krok / Wstecz / prędkość 0,5–2×. |
+| **Scenariusze** | Przydział adresu (DHCP DORA z relay i sondą ARP), logowanie do domeny (DNS SRV → Kerberos → LDAP → GPO przez SMB), otwarcie `\\FS01\Ksiegowosc`, internet przez NAT/PAT, blokada gościa przez ACL. Każdy krok ma prosty opis, a pod nim rozwijane „Szczegóły techniczne”. Play / Pauza / Krok / Wstecz / prędkość 0,5–2×. |
 | **Inspektor pakietów** | „Mini Wireshark”: Ethernet (MAC zmienia się na każdym skoku L3), 802.1Q tylko na trunkach, IP z TTL, TCP/UDP, pola protokołu, tabela translacji NAT. |
 | **Obciążenie i awarie** | Suwaki ruchu (użytkownicy, backup, aktualizacje, wideo), kolorowanie łączy wg wykorzystania, wykrywanie wąskich gardeł. Tryb awarii: wyłącz łącze lub urządzenie i zobacz, kto traci dostęp do czego. |
 | **Tryb Help Desk** | 5 zgłoszeń (część z losowym wariantem przyczyny), terminal z `ipconfig`, `ping`, `nslookup`, `Get-ADUser`, `Get-Service`, `net use`, `ssh` + `show …` na switchach i routerze, wybór naprawy, weryfikacja scenariuszem, czas, wynik i „idealna ścieżka diagnozy”. |
@@ -26,9 +27,11 @@ Dodatkowo: ciemny motyw, przełącznik PL/EN, obsługa `prefers-reduced-motion`,
 
 ## Zrzuty ekranu
 
-| Mapa | Inspektor pakietów (NAT) |
+| Mapa | Active Directory |
 |---|---|
-| ![Mapa](docs/mapa.jpg) | ![Inspektor](docs/inspektor-pakietow.jpg) |
+| ![Mapa](docs/mapa.jpg) | ![Active Directory](docs/active-directory.jpg) |
+| **Komputer i jego konto w AD** | **Inspektor pakietów (NAT)** |
+| ![Panel komputera](docs/panel-komputera.jpg) | ![Inspektor](docs/inspektor-pakietow.jpg) |
 | **Blokada ACL dla gości** | **Panel urządzenia** |
 | ![ACL](docs/acl-goscie.jpg) | ![Panel](docs/panel-urzadzenia.jpg) |
 | **Obciążenie łączy** | **Tryb awarii** |
@@ -46,11 +49,14 @@ Dodatkowo: ciemny motyw, przełącznik PL/EN, obsługa `prefers-reduced-motion`,
 | 20 | Biuro | 10.10.20.0/24 | 10.10.20.1 |
 | 30 | Księgowość | 10.10.30.0/24 | 10.10.30.1 |
 | 40 | Goście Wi-Fi | 10.10.40.0/24 | 10.10.40.1 (ACL `GOSCIE-IN`) |
+| 50 | IT | 10.10.50.0/24 | 10.10.50.1 |
+| 60 | Sprzedaż | 10.10.60.0/24 | 10.10.60.1 |
 | 99 | Zarządzanie | 10.10.99.0/24 | 10.10.99.1 |
 
 - **R1**: NAT/PAT (overload) na `203.0.113.10` (adres z puli dokumentacyjnej), trasa domyślna do ISP.
 - **SW-CORE**: switch L3, routing między VLAN-ami, `ip helper-address 10.10.10.10` dla VLAN-ów klienckich.
-- **DC01**: AD DS, DNS, DHCP; **FS01**: udziały SMB z uprawnieniami przez grupy `GG_Biuro` i `GG_Ksiegowosc`.
+- **DC01**: AD DS, DNS, DHCP. Każdy dział to osobne OU z własną grupą (`GG_Biuro`, `GG_Ksiegowosc`, `GG_IT`, `GG_Sprzedaz`).
+- **FS01**: folder każdego działu, dostęp tylko dla grupy tego działu.
 - Goście mają tylko DHCP i Internet: ACL blokuje ruch do `10.10.0.0/16`.
 
 ## Uruchomienie
@@ -121,7 +127,7 @@ Merytoryka sieciowa ma być poprawna, ale to wizualizacja, nie emulator. Świado
 
 ## English summary
 
-An interactive, animated visualizer of a small corporate network with Active Directory (`firma.local`), built as a Help Desk / IT Support portfolio project. Features: a layered SVG network map with VLAN zones and animated packets; device panels with Cisco IOS and PowerShell snippets; step-by-step scenarios (DHCP DORA, domain logon with Kerberos, SMB share access, Internet via NAT/PAT, guest ACL block); a packet inspector; link load and failure simulation; and a Help Desk mode with 5 tickets, a simulated Windows/IOS terminal, fix selection and scoring. All network data lives in `src/data/`. The engine in `src/engine/` is plain TypeScript with unit tests. Run it with `npm install && npm run dev`.
+An interactive, animated visualizer of a small company network with Active Directory (`firma.local`): four departments with three PCs each, a domain controller, a file server, a router and guest Wi-Fi. Built as a Help Desk / IT Support portfolio project. Every step is explained in plain language first, with technical details one click away. Features: a layered SVG network map with VLAN zones and animated packets; an Active Directory window (departments, people, PCs, groups, folders, GPOs); device panels with Cisco IOS and PowerShell snippets; step-by-step scenarios (DHCP DORA, domain logon with Kerberos, SMB share access, Internet via NAT/PAT, guest ACL block); a packet inspector; link load and failure simulation; and a Help Desk mode with 5 tickets, a simulated Windows/IOS terminal, fix selection and scoring. All network data lives in `src/data/`. The engine in `src/engine/` is plain TypeScript with unit tests. Run it with `npm install && npm run dev`.
 
 ## Licencja
 

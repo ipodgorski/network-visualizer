@@ -54,7 +54,8 @@ export function SummaryModal() {
             </dl>
             <section className="mt-4">
               <h3 className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">{t('rootCause')}</h3>
-              <p className="mt-1.5 text-sm leading-relaxed text-slate-300">{lt(variant!.rootCause)}</p>
+              <p className="mt-1.5 text-[15px] leading-relaxed text-slate-200">{lt(variant!.inShort)}</p>
+              <p className="mt-2 text-[13px] leading-relaxed text-slate-400">{lt(variant!.rootCause)}</p>
             </section>
             <section className="mt-4">
               <h3 className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">{t('idealPath')}</h3>
