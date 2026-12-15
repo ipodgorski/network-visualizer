@@ -28,7 +28,9 @@ const CONTENT = {
       'Animacje krok po kroku: przydział adresu (DHCP), logowanie do domeny, otwarcie folderu działu, internet przez NAT, blokada gościa.',
       'Podgląd pakietu („mini Wireshark”) dla ciekawych szczegółów technicznych.',
       'Symulację obciążenia i awarii: co się stanie, gdy padnie kabel albo serwer.',
-      'Tryb Help Desk: 5 zgłoszeń, terminal z poleceniami Windows i Cisco, wybór naprawy i ocena.',
+      'Symulator Help Desku: 35 zgłoszeń (AD, sieć, sprzęt, drukarki, Microsoft 365, VPN, BitLocker), rozmowa z użytkownikiem, diagnoza i naprawa w terminalu, na pulpicie Windows, w konsoli AD i w portalu Microsoft 365.',
+      'Pracę jak na prawdziwym stanowisku: weryfikacja tożsamości, eskalacja, notatka w zgłoszeniu, baza wiedzy, dzień pracy z terminami SLA.',
+      'Naukę: samouczek, poziomy trudności i objaśnienia poleceń po polsku.',
     ],
     basisTitle: 'Na czym się opiera',
     basis:
@@ -52,7 +54,9 @@ const CONTENT = {
       'Step-by-step animations: getting an address (DHCP), domain logon, opening a department folder, internet via NAT, blocking a guest.',
       'A packet viewer ("mini Wireshark") for the technical details.',
       'Load and failure simulation: what happens when a cable or a server goes down.',
-      'Help Desk mode: 5 tickets, a terminal with Windows and Cisco commands, fix selection and scoring.',
+      'A Help Desk simulator: 35 tickets (AD, network, hardware, printers, Microsoft 365, VPN, BitLocker), a phone call with the user, diagnosis and fixes in a terminal, a Windows desktop, an AD console and a Microsoft 365 portal.',
+      'A real first-line workflow: identity checks, escalation, ticket notes, a knowledge base, a work day with SLA deadlines.',
+      'Learning aids: a tutorial, difficulty levels and plain-language explanations of commands.',
     ],
     basisTitle: 'Based on',
     basis:
@@ -66,7 +70,7 @@ const CONTENT = {
   },
 };
 
-const STACK = ['React 18', 'TypeScript', 'Vite', 'Tailwind CSS', 'Framer Motion', 'SVG + requestAnimationFrame', 'Zustand', 'Vitest'];
+const STACK = ['React 18', 'TypeScript', 'Vite', 'Tailwind CSS', 'Framer Motion', 'SVG + requestAnimationFrame', 'Zustand', 'Vitest', 'Testing Library', 'oxlint'];
 
 export function AboutModal() {
   const { t, lang } = useT();

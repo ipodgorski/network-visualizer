@@ -1,10 +1,10 @@
 # Wizualizator sieci firmowej z Active Directory
 
-Interaktywna, animowana mapa sieci małej firmy: cztery działy (Biuro, Księgowość, IT, Sprzedaż) po trzy komputery, serwer **Active Directory** (DC01), serwer plików (FS01), router z wyjściem do internetu i Wi-Fi dla gości. Animacje pokazują prostym językiem, co dzieje się w sieci, gdy pracownik włącza komputer, loguje się do domeny, otwiera folder działu albo wchodzi na stronę. Szczegóły techniczne (DHCP, DNS, Kerberos, LDAP, SMB, NAT, ACL) są pod ręką po rozwinięciu. W trybie **Help Desk** można rozwiązywać realistyczne zgłoszenia w symulowanym terminalu.
+Interaktywna, animowana mapa sieci małej firmy: cztery działy (Biuro, Księgowość, IT, Sprzedaż) po trzy komputery, serwer **Active Directory** (DC01), serwer plików (FS01), router z wyjściem do internetu i Wi-Fi dla gości. Animacje pokazują prostym językiem, co dzieje się w sieci, gdy pracownik włącza komputer, loguje się do domeny, otwiera folder działu albo wchodzi na stronę. Szczegóły techniczne (DHCP, DNS, Kerberos, LDAP, SMB, NAT, ACL) są pod ręką po rozwinięciu. W trybie **Help Desk** rozwiązujesz realistyczne zgłoszenia jak na prawdziwym stanowisku: rozmowa z użytkownikiem, diagnoza, naprawa w terminalu, na pulpicie Windows, w konsoli AD albo w portalu Microsoft 365, notatka i zamknięcie sprawy.
 
 Projekt portfolio na stanowisko **Help Desk / IT Support**. Topologia i konfiguracje odwzorowują moje laboratorium: sieć z Cisco Packet Tracer oraz Windows Server 2022 z AD DS, DNS, DHCP, GPO i udziałami plików.
 
-> 🇬🇧 *Interactive, animated map of a small corporate network with Active Directory: step-by-step packet flows, a packet inspector, load and failure simulation, and a Help Desk mode with 23 randomly drawn tickets, a simulated terminal and an AD console. The UI has a PL/EN switch. A short English summary is at the end.*
+> 🇬🇧 *Interactive, animated map of a small corporate network with Active Directory: step-by-step packet flows, a packet inspector, load and failure simulation, and a Help Desk simulator with 35 randomly drawn tickets, a simulated terminal, a Windows desktop, an AD console and a Microsoft 365 admin portal. The UI has a PL/EN switch. A short English summary is at the end.*
 
 **Demo:** `https://ipodgorski.github.io/network-visualizer/` *(po włączeniu GitHub Pages)*
 
@@ -20,8 +20,11 @@ Projekt portfolio na stanowisko **Help Desk / IT Support**. Topologia i konfigur
 | **Scenariusze** | Przydział adresu (DHCP DORA z relay i sondą ARP), logowanie do domeny (DNS SRV → Kerberos → LDAP → GPO przez SMB), otwarcie `\\FS01\Ksiegowosc`, internet przez NAT/PAT, blokada gościa przez ACL. Każdy krok ma prosty opis, a pod nim rozwijane „Szczegóły techniczne”. Play / Pauza / Krok / Wstecz / prędkość 0,5–2×. |
 | **Inspektor pakietów** | „Mini Wireshark”: Ethernet (MAC zmienia się na każdym skoku L3), 802.1Q tylko na trunkach, IP z TTL, TCP/UDP, pola protokołu, tabela translacji NAT. |
 | **Obciążenie i awarie** | Suwaki ruchu (użytkownicy, backup, aktualizacje, wideo), kolorowanie łączy wg wykorzystania, wykrywanie wąskich gardeł. Tryb awarii: wyłącz łącze lub urządzenie i zobacz, kto traci dostęp do czego. |
-| **Tryb Help Desk** | 23 zgłoszenia w 6 kategoriach: konta i AD, sieć, sprzęt przy biurku (np. kabel monitora, myszka, zasilanie), drukarki, oprogramowanie i bezpieczeństwo (phishing). Losowanie zgłoszeń: te już rozwiązane trafiają się rzadziej. Wiele zgłoszeń ma kilka możliwych przyczyn. Można zadawać pytania zgłaszającemu, sprawdzać sprzęt przy biurku i w szafie, pracować w konsoli (PowerShell, `ssh` na switche) i w podglądzie „Użytkownicy i komputery AD”. Na końcu: wynik, idealna ścieżka diagnozy i krótka lekcja. |
-| **Symulator dnia pracy** | Dwa tryby: **Nauka** (bez zegara i presji czasu) i **Dzień pracy** (zegar 8:00–16:00, zgłoszenia przychodzą same, terminy SLA zależne od priorytetu, pauza). **Rozmowa** z użytkownikiem: powitanie, pytania, ponaglenia, pasek cierpliwości i zakończenie rozmowy, a na końcu ocena zadowolenia (1–5★). Każdy pracownik ma swój charakter, a jego „teorie” o przyczynie bywają mylące. **Pulpit Windows** komputera zgłaszającego (zdalnie albo „przy biurku”): Ten komputer, Menedżer zadań, Ustawienia sieci i ekranu, Drukarki, Poczta, ekran logowania z komunikatem błędu. **Moje postępy**: historia zgłoszeń i dni pracy, średnie, trend i wyniki według kategorii (localStorage). |
+| **Tryb Help Desk** | 35 zgłoszeń w 8 kategoriach: konta i AD, sieć, sprzęt, drukarki, oprogramowanie, bezpieczeństwo, Microsoft 365 (MFA, licencje, skrzynki współdzielone, Teams, OneDrive) i praca zdalna (VPN, BitLocker). Wiele zgłoszeń ma kilka możliwych przyczyn, a osoba i dział zgłaszającego są losowane. Zgłoszenia już rozwiązane trafiają się rzadziej. |
+| **Prawdziwe narzędzia** | Naprawiasz tam, gdzie w pracy: **terminal** (PowerShell/CMD/RSAT i `ssh` na switche Cisco, m.in. `Get-ADUser`, `Unlock-ADAccount`, `Test-NetConnection -Port`, `net user /domain`, `arp -a`, `netstat`, `Get-EventLog`), **pulpit Windows** użytkownika (ustawienia IP i DNS, ekran, prywatność kamery, Windows Update, Menedżer zadań, Teams, OneDrive, **Podgląd zdarzeń**), **Użytkownicy i komputery AD** (odblokowanie, reset hasła, grupy, OU, nowe konto) i **portal Microsoft 365** (blokada logowania, licencje, MFA, reguły skrzynki, urządzenia Intune i klucze BitLocker). Każda zmiana jest sprawdzana przez symulator. |
+| **Jak w prawdziwej pracy** | Najpierw diagnoza, potem naprawa. Weryfikacja tożsamości przed resetem hasła (zdarzają się oszuści). Eskalacja do II linii, dostawcy, bezpieczeństwa albo właściciela danych, gdy sprawa nie jest dla I linii. Notatka w zgłoszeniu (objaw, co sprawdziłem, przyczyna, rozwiązanie) wchodzi do oceny. Baza wiedzy z 31 artykułami i słowniczkiem. |
+| **Symulator dnia pracy** | Dwa tryby: **Nauka** (bez zegara i presji czasu) i **Dzień pracy** (zegar 8:00–16:00, zgłoszenia przychodzą same, terminy SLA zależne od priorytetu, telefony w trakcie pracy, pauza). **Rozmowa** z użytkownikiem: powitanie, pytania, ponaglenia, pasek cierpliwości i ocena zadowolenia (1–5★). Każdy pracownik ma swój charakter, a jego „teorie” o przyczynie bywają mylące. |
+| **Nauka** | Samouczek krok po kroku, trzy poziomy trudności (kolejny odblokowuje się po 5 rozwiązanych zgłoszeniach), objaśnienia poleceń po polsku w terminalu (`wyjaśnij ipconfig`), wzorcowa ścieżka diagnozy i lekcja po każdym zgłoszeniu. **Moje postępy**: historia, średnie, trend i wyniki według kategorii, z zapisem do pliku JSON i wczytaniem na innym komputerze. |
 | **O projekcie** | Opis, technologie, linki do repozytorium, CV i kontaktu. |
 
 Dodatkowo: ciemny motyw, przełącznik PL/EN, obsługa `prefers-reduced-motion`, nawigacja klawiaturą po urządzeniach.
@@ -37,12 +40,16 @@ Dodatkowo: ciemny motyw, przełącznik PL/EN, obsługa `prefers-reduced-motion`,
 | ![ACL](docs/acl-goscie.jpg) | ![Panel](docs/panel-urzadzenia.jpg) |
 | **Obciążenie łączy** | **Tryb awarii** |
 | ![Obciążenie](docs/obciazenie.jpg) | ![Awaria](docs/tryb-awarii.jpg) |
-| **Dzień pracy: kolejka i terminy** | **Pulpit Windows użytkownika** |
-| ![Dzień pracy](docs/helpdesk-dzien-pracy.jpg) | ![Pulpit](docs/helpdesk-pulpit.jpg) |
-| **Help Desk: zgłoszenia** | **Help Desk: konsola AD** |
-| ![Zgłoszenia](docs/helpdesk-zgloszenia.jpg) | ![Konsola AD](docs/helpdesk-konsola-ad.jpg) |
-| **Help Desk: terminal** | **Help Desk: podsumowanie** |
-| ![Terminal](docs/helpdesk-terminal.jpg) | ![Podsumowanie](docs/helpdesk-podsumowanie.jpg) |
+| **Help Desk: zgłoszenia i poziomy** | **Help Desk: samouczek** |
+| ![Zgłoszenia](docs/helpdesk-zgloszenia.jpg) | ![Samouczek](docs/helpdesk-samouczek.jpg) |
+| **Terminal: konto zablokowane** | **Konsola AD z akcjami** |
+| ![Terminal](docs/helpdesk-terminal.jpg) | ![Konsola AD](docs/helpdesk-konsola-ad.jpg) |
+| **Portal Microsoft 365 (MFA)** | **Podgląd zdarzeń: awaria RAID na FS01** |
+| ![Portal M365](docs/helpdesk-portal-m365.jpg) | ![Podgląd zdarzeń](docs/helpdesk-podglad-zdarzen.jpg) |
+| **Pulpit użytkownika: Windows Update** | **Dzień pracy: kolejka i terminy** |
+| ![Pulpit](docs/helpdesk-pulpit.jpg) | ![Dzień pracy](docs/helpdesk-dzien-pracy.jpg) |
+| **Podsumowanie z notatką** | |
+| ![Podsumowanie](docs/helpdesk-podsumowanie.jpg) | |
 
 <img src="docs/telefon.jpg" alt="Widok na telefonie" width="260">
 
@@ -71,14 +78,15 @@ Wymagany Node.js 20.19+ lub 22.12+ (testowane na 22).
 ```bash
 npm install
 npm run dev        # serwer deweloperski: http://localhost:5173
-npm test           # testy silnika (Vitest)
+npm test           # testy silnika, danych i interfejsu (Vitest + Testing Library)
+npm run lint       # oxlint
 npm run build      # typecheck + build produkcyjny do dist/
 npm run preview    # podgląd buildu
 ```
 
 ### Publikacja na GitHub Pages
 
-Workflow `.github/workflows/deploy.yml` buduje i publikuje stronę przy każdym pushu do `main`.
+Workflow `.github/workflows/deploy.yml` przy każdym pushu do `main` uruchamia linter i testy, buduje i publikuje stronę.
 
 1. **Settings → Pages → Build and deployment → Source: GitHub Actions.**
 2. Na darmowym planie GitHub Pages działa tylko dla repozytoriów publicznych.
@@ -95,8 +103,10 @@ Cała logika jest oddzielona od danych, więc sieć, scenariusze i zgłoszenia z
 | `src/data/configs.ts` | Fragmenty konfiguracji pokazywane w panelach. |
 | `src/data/scenarios.ts` | Scenariusze: kroki `from → to`, protokół, porty, pola, opis PL/EN, skutki (np. przydzielenie IP). Silnik sam wyznacza trasę, VLAN-y, MAC, TTL, NAT i ACL. |
 | `src/data/loadProfiles.ts` | Profile ruchu do symulacji obciążenia. |
-| `src/data/tickets.ts`, `ticketsMore.ts` | Zgłoszenia Help Desk (pytania, sprawdzenia, lekcje): warianty przyczyny (lista „awarii”), podpowiedzi, możliwe naprawy z informacją zwrotną, scenariusz weryfikacji. |
-| `src/i18n/pl.ts`, `en.ts` | Teksty interfejsu. |
+| `src/data/tickets.ts`, `ticketsMore.ts`, `ticketsCloud.ts` | Zgłoszenia Help Desk (pytania, sprawdzenia, lekcje): warianty przyczyny (lista „awarii”), podpowiedzi, możliwe naprawy (akcje w narzędziach) z informacją zwrotną, eskalacja, scenariusz weryfikacji. `ticketMeta.ts`: poziom, losowanie osoby, artykuły z bazy wiedzy. |
+| `src/data/kb.ts`, `cmdHelp.ts` | Baza wiedzy, słowniczek i objaśnienia poleceń. |
+| `src/data/callers.ts`, `quickCalls.ts` | Charaktery rozmówców i krótkie telefony w trakcie dnia pracy. |
+| `src/i18n/pl.ts`, `en.ts`, `src/i18n/ui/*` | Teksty interfejsu (test pilnuje, żeby PL i EN miały te same klucze). |
 
 Awarie (`Fault` w `src/types`) są nakładane na bazową topologię przez `deriveTopology`, więc ten sam mechanizm obsługuje tryb awarii, zgłoszenia Help Desk i scenariusze.
 
@@ -106,16 +116,17 @@ Awarie (`Fault` w `src/types`) są nakładane na bazową topologię przez `deriv
 src/
   data/        topologia, AD, konfiguracje, scenariusze, zgłoszenia (tylko dane)
   engine/      czysty TypeScript, bez Reacta: trasy, VLAN-y, budowa pakietów,
-               NAT, ACL, obciążenie, osiągalność, diagnostyka, terminal (Windows + IOS)
+               NAT, ACL, obciążenie, osiągalność, diagnostyka, terminal (Windows + IOS),
+               stan pulpitu Windows i Microsoft 365, dziennik zdarzeń, akcje naprawcze
   state/       stan aplikacji (Zustand): UI, scenariusze, symulacja, Help Desk
   anim/        animator pakietów na SVG (requestAnimationFrame), ruch w tle
   components/  mapa, panele, odtwarzacz scenariuszy, inspektor, Help Desk
-  i18n/        słowniki PL/EN
+  i18n/        słowniki PL/EN (ui/ – teksty komponentów)
 ```
 
 ## Technologie
 
-React 18, TypeScript, Vite, Tailwind CSS, Framer Motion, SVG + `requestAnimationFrame`, Zustand, Vitest. Bez backendu: to statyczna strona.
+React 18, TypeScript, Vite, Tailwind CSS, Framer Motion, lucide-react, SVG + `requestAnimationFrame`, Zustand, Vitest + Testing Library (jsdom), oxlint. Bez backendu: to statyczna strona. Help Desk ładuje się osobno (React.lazy) przy pierwszym wejściu w ten tryb.
 
 ## Uproszczenia
 
@@ -126,13 +137,16 @@ Merytoryka sieciowa ma być poprawna, ale to wizualizacja, nie emulator. Świado
 - PAT zawsze zachowuje port źródłowy; adres APIPA jest wyliczany z MAC, a nie losowany.
 - AP działa jako most L2; łącze Wi-Fi jest traktowane jak kabel o realnej przepustowości.
 - Terminal działa w kontekście użytkownika z doinstalowanym RSAT; `ssh` i polecenia `Get-AD…` uruchamiane są „ze stacji technika”.
-- Na telefonie tryb Help Desk pokazuje zgłoszenie i terminal zamiast mapy (mapa jest dostępna po wyjściu z trybu).
+- Na telefonie tryb Help Desk pokazuje jedną rzecz naraz: zgłoszenie, narzędzia albo mapę (dolny pasek).
+- Dziennik zdarzeń ma tylko kilka wpisów wyliczonych z bieżącej awarii; identyfikatory i treści odpowiadają prawdziwym (np. 4740, 5719, 3210).
+- Portal Microsoft 365 i Intune to uproszczony model stanu kont i urządzeń, bez prawdziwej chmury.
+- Zmiana w narzędziu, która nie naprawia zgłoszenia, jest tylko zapisywana (i liczona w ocenie), ale nie zmienia stanu sieci.
 
 ---
 
 ## English summary
 
-An interactive, animated visualizer of a small company network with Active Directory (`firma.local`): four departments with three PCs each, a domain controller, a file server, a router and guest Wi-Fi. Built as a Help Desk / IT Support portfolio project. Every step is explained in plain language first, with technical details one click away. Features: a layered SVG network map with VLAN zones and animated packets; an Active Directory window (departments, people, PCs, groups, folders, GPOs); device panels with Cisco IOS and PowerShell snippets; step-by-step scenarios (DHCP DORA, domain logon with Kerberos, SMB share access, Internet via NAT/PAT, guest ACL block); a packet inspector; link load and failure simulation; and a Help Desk mode with 23 tickets in 6 categories (AD, network, hardware, printers, software, security), weighted random drawing (solved tickets appear less often), questions to the caller, on-site checks, a simulated Windows/IOS terminal, a read-only AD Users and Computers console, fix selection, scoring and a lesson per ticket. A work-day simulator adds a learning mode (no clock) and a timed day with an incoming queue and SLA deadlines, a phone conversation with patience and user satisfaction, a Windows-like desktop of the caller's PC (Explorer, Task Manager, network and display settings, printers, mail, logon errors) and a progress screen with history and stats. All network data lives in `src/data/`. The engine in `src/engine/` is plain TypeScript with unit tests. Run it with `npm install && npm run dev`.
+An interactive, animated visualizer of a small company network with Active Directory (`firma.local`): four departments with three PCs each, a domain controller, a file server, a router and guest Wi-Fi. Built as a Help Desk / IT Support portfolio project. Every step is explained in plain language first, with technical details one click away. Features: a layered SVG network map with VLAN zones and animated packets; an Active Directory window (departments, people, PCs, groups, folders, GPOs); device panels with Cisco IOS and PowerShell snippets; step-by-step scenarios (DHCP DORA, domain logon with Kerberos, SMB share access, Internet via NAT/PAT, guest ACL block); a packet inspector; link load and failure simulation; and a Help Desk simulator with 35 tickets in 8 categories (AD, network, hardware, printers, software, security, Microsoft 365, remote work). You fix problems where you would at work: a simulated Windows/IOS terminal (including `Test-NetConnection`, `net user /domain`, `arp`, `netstat`, `Get-EventLog`), the caller's Windows desktop (network settings, Windows Update, Teams, OneDrive, Event Viewer), an AD Users and Computers console and a Microsoft 365 admin portal (sign-in block, licences, MFA, mailboxes, Intune devices and BitLocker keys). The workflow mirrors real first-line support: diagnosis before any change, identity verification (with impostor calls), escalation to the right team, a scored ticket note and a knowledge base. A work-day mode adds a clock, an incoming queue with SLA deadlines and interrupting phone calls; a learning mode has no clock, plus a tutorial, three unlockable levels and plain-language explanations of every command. Progress can be exported to and imported from a JSON file. All network data lives in `src/data/`. The engine in `src/engine/` is plain TypeScript with unit tests. Run it with `npm install && npm run dev`.
 
 ## Licencja
 
