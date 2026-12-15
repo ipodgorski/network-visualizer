@@ -1,37 +1,18 @@
 /** Lewy panel trybu Help Desk: skrzynka zgłoszeń albo bieżące zgłoszenie z podpowiedziami i wyborem naprawy. */
 import { AnimatePresence, motion } from 'framer-motion';
-import { useEffect, useState } from 'react';
 import { tickets } from '../../data/tickets';
 import { useT } from '../../i18n/useT';
-import { getTicket, getVariant, ticketWeight, useHelpdesk } from '../../state/helpdeskStore';
+import { ticketWeight, useHelpdesk } from '../../state/helpdeskStore';
 import type { TicketCategory } from '../../types';
 import { CATEGORY } from './categories';
-import { Conversation } from './Conversation';
-import { ShiftClock, ShiftQueue, StartDay, catalogLabel } from './ShiftUi';
+import { TicketWork } from './TicketWork';
+import { ShiftQueue, StartDay, catalogLabel } from './ShiftUi';
 import { useShift } from '../../state/shiftStore';
 import { getDevice } from '../../engine/network';
 import { topology } from '../../data/topology';
 
-const PRIORITY = {
-  high: { cls: 'border-red-500/50 bg-red-500/10 text-red-300', pl: 'wysoki', en: 'high' },
-  medium: { cls: 'border-amber-500/50 bg-amber-500/10 text-amber-300', pl: 'średni', en: 'medium' },
-  low: { cls: 'border-slate-500/50 bg-slate-500/10 text-slate-300', pl: 'niski', en: 'low' },
-};
-
-export const fmtTime = (ms: number) => {
-  const s = Math.max(0, Math.floor(ms / 1000));
-  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
-};
-
-function Timer({ from }: { from: number }) {
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 500);
-    return () => clearInterval(id);
-  }, []);
-  return <>{fmtTime(now - from)}</>;
-}
-
+export { fmtTime } from './ui';
+import { PRIORITY, fmtTime } from './ui';
 export { CATEGORY } from './categories';
 
 function Inbox() {
@@ -126,136 +107,6 @@ function Catalog() {
   );
 }
 
-const WHERE = {
-  desk: { pl: 'Przy biurku', en: 'At the desk', icon: '🖥️' },
-  rack: { pl: 'W szafie / serwerowni', en: 'In the rack room', icon: '🗄️' },
-  remote: { pl: 'Zdalnie', en: 'Remotely', icon: '🛰️' },
-};
-
-/** Rozmowa z użytkownikiem i sprawdzenia „fizyczne” – to też jest praca Help Desku. */
-function Investigation() {
-  const { t, lt, lang } = useT();
-  const hd = useHelpdesk();
-  const ticket = getTicket(hd.ticketId)!;
-  const vid = hd.variantId ?? '';
-  if (!ticket.checks?.length) return null;
-  return (
-    <div className="space-y-3">
-      {!!ticket.checks?.length && (
-        <section>
-          <h3 className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">🔎 {t('checkOnSite')}</h3>
-          <div className="space-y-1.5">
-            {ticket.checks.map((c) => {
-              const done = hd.checked.includes(c.id);
-              return (
-                <div key={c.id} className={`rounded-lg border text-xs ${done ? 'border-amber-400/30 bg-amber-400/5' : 'border-ink-600'}`}>
-                  <button onClick={() => hd.check(c.id)} disabled={done} className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-slate-200 enabled:hover:text-white">
-                    <span title={WHERE[c.where][lang]}>{WHERE[c.where].icon}</span>
-                    <span className="flex-1">{lt(c.label)}</span>
-                    {!done && <span className="text-[10px] text-slate-500">{WHERE[c.where][lang]}</span>}
-                  </button>
-                  {done && <p className="border-t border-amber-400/20 px-2.5 py-1.5 leading-relaxed text-amber-100">{lt(c.resultByVariant?.[vid] ?? c.result)}</p>}
-                </div>
-              );
-            })}
-          </div>
-        </section>
-      )}
-    </div>
-  );
-}
-
-function ActiveTicket() {
-  const { t, lt, lang } = useT();
-  const hd = useHelpdesk();
-  const ticket = getTicket(hd.ticketId)!;
-  const variant = getVariant(ticket, hd.variantId)!;
-  const [choice, setChoice] = useState<string | null>(null);
-  const fb = hd.lastFeedback;
-  const fbFix = fb ? ticket.fixes.find((f) => f.id === fb.fixId) : undefined;
-
-  return (
-    <div className="space-y-4 p-4">
-      <div className="flex items-center justify-between">
-        <button className="shrink-0 whitespace-nowrap text-xs text-slate-400 hover:text-white" onClick={() => { useShift.getState().setCurrent(null); hd.backToInbox(); }}>
-          ← {t('inbox')}
-        </button>
-        <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-0.5 whitespace-nowrap font-mono text-xs text-slate-400">
-          <ShiftClock />
-          <span title={t('time')}>⏱ <Timer from={hd.startedAt} /></span>
-          <span title={t('commandsCount')}>⌨ {hd.commands.length + hd.checked.length}</span>
-        </div>
-      </div>
-
-      {/* Treść zgłoszenia jak w systemie ticketowym */}
-      <article className="rounded-xl border border-ink-600 bg-ink-850 p-3.5">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-base font-semibold text-white">{lt(ticket.subject)}</h2>
-          <span className={`shrink-0 rounded-md border px-1.5 py-px text-[10px] ${PRIORITY[ticket.priority].cls}`}>{PRIORITY[ticket.priority][lang]}</span>
-        </div>
-        <p className="mt-1 font-mono text-[11px] text-slate-500">
-          {ticket.reporter.user}@firma.local · {ticket.reporter.device}
-        </p>
-        <p className="mt-2.5 text-sm leading-relaxed text-slate-300">{lt(ticket.body)}</p>
-      </article>
-
-      <Conversation />
-
-      <Investigation />
-
-      {/* Podpowiedzi */}
-      <div className="space-y-2">
-        {ticket.hints.slice(0, hd.hintsShown).map((h, i) => (
-          <p key={i} className="rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-xs leading-relaxed text-sky-100">
-            <span className="font-semibold">{t('hintLabel')} {i + 1}:</span> {lt(h)}
-          </p>
-        ))}
-        {hd.hintsShown < ticket.hints.length && (
-          <button className="text-xs text-sky-300 hover:text-sky-200" onClick={hd.showHint}>
-            💡 {t('showHint')} (−10 pkt)
-          </button>
-        )}
-      </div>
-
-      {/* Wybór naprawy */}
-      <div>
-        <h3 className="mb-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">{t('fixTitle')}</h3>
-        <div className="space-y-1.5" role="radiogroup">
-          {ticket.fixes.map((f) => {
-            const tried = hd.wrongFixes.includes(f.id);
-            return (
-              <label
-                key={f.id}
-                className={`flex cursor-pointer gap-2.5 rounded-lg border p-2.5 text-xs transition-colors ${choice === f.id ? 'border-accent bg-sky-400/10' : tried ? 'border-red-500/30 bg-red-500/5 opacity-70' : 'border-ink-600 bg-ink-850 hover:border-ink-600 hover:bg-ink-800'}`}
-              >
-                <input type="radio" name="fix" className="mt-0.5 accent-sky-400" checked={choice === f.id} onChange={() => setChoice(f.id)} />
-                <span>
-                  <span className="block text-slate-200">{lt(f.label)}</span>
-                  {f.command && f.command !== '—' && <span className="mt-0.5 block font-mono text-[10.5px] text-slate-500">{f.command}</span>}
-                </span>
-              </label>
-            );
-          })}
-        </div>
-        <button
-          disabled={!choice}
-          onClick={() => choice && hd.applyFix(choice)}
-          className="mt-3 w-full rounded-lg bg-accent py-2 text-sm font-semibold text-ink-950 transition-opacity disabled:opacity-40"
-        >
-          {t('applyFix')}
-        </button>
-        <AnimatePresence>
-          {fb && !fb.ok && fbFix && (
-            <motion.p key={fb.fixId + hd.wrongFixes.length} initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} className="mt-2 rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs leading-relaxed text-red-200">
-              <span className="font-semibold">{t('wrongFix')}</span> {lt(fbFix.feedbackByVariant?.[variant.id] ?? fbFix.feedback)}
-            </motion.p>
-          )}
-        </AnimatePresence>
-      </div>
-    </div>
-  );
-}
-
 export function HelpdeskPanel() {
   const hd = useHelpdesk();
   const show = hd.active && (hd.phase === 'inbox' || hd.phase === 'diagnosing');
@@ -269,7 +120,7 @@ export function HelpdeskPanel() {
           transition={{ type: 'spring', stiffness: 360, damping: 32 }}
           className="scrollbar-thin absolute inset-x-3 top-3 z-20 mx-auto max-h-[45%] max-w-[680px] overflow-y-auto rounded-2xl border border-ink-600 bg-ink-900/95 shadow-2xl shadow-black/40 backdrop-blur-md lg:static lg:m-3 lg:mr-0 lg:max-h-none lg:w-[380px] lg:max-w-none lg:shrink-0 lg:self-stretch"
         >
-          {hd.phase === 'inbox' ? <Inbox /> : <ActiveTicket />}
+          {hd.phase === 'inbox' ? <Inbox /> : <TicketWork />}
         </motion.section>
       )}
     </AnimatePresence>

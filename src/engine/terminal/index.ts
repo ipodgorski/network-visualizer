@@ -3,7 +3,8 @@
  * i zwraca linie wyniku + efekty (zmiana sesji, zmapowany dysk, odnowienie adresu).
  */
 import { getDevice } from '../network';
-import { iosCommands, SSH_TARGETS } from './ios';
+import { adminCommands, param } from './admin';
+import { configLine, iosCommands, SSH_TARGETS } from './ios';
 import type { Command, Line, TermCtx, TermResult } from './types';
 import { windowsCommands } from './windows';
 
@@ -22,19 +23,38 @@ export function tokenize(line: string): string[] {
 }
 
 export function prompt(ctx: TermCtx): string {
-  if (ctx.session.ssh) return `${getDevice(ctx.topo, ctx.session.ssh).hostname}#`;
+  if (ctx.session.ssh) {
+    const mode = ctx.session.cfg === 'if' ? '(config-if)' : ctx.session.cfg === 'global' ? '(config)' : '';
+    return `${getDevice(ctx.topo, ctx.session.ssh).hostname}${mode}#`;
+  }
   return `PS C:\\Users\\${ctx.user}>`;
 }
 
-export const allCommands: Command[] = [...windowsCommands, ...iosCommands];
+export const allCommands: Command[] = [...windowsCommands, ...adminCommands, ...iosCommands];
+const winCmds = [...windowsCommands, ...adminCommands];
 
 /** Nazwy poleceń do podpowiedzi (Tab). */
 export function completions(ctx: TermCtx): string[] {
-  if (ctx.session.ssh) return ['show interfaces status', 'show vlan brief', 'show running-config interface ', 'show logging', 'show ip interface brief', 'show interfaces trunk', 'show access-lists', 'exit'];
-  return ['ipconfig', 'ipconfig /all', 'ipconfig /renew', 'ping ', 'nslookup ', 'tracert ', 'gpresult /r', 'whoami /groups', 'net use', 'klist', 'Get-ADUser ', 'Get-ADPrincipalGroupMembership ', 'Get-ADGroupMember ', 'Search-ADAccount -LockedOut', 'Search-ADAccount -AccountDisabled', 'Search-ADAccount -PasswordExpired', 'Get-ADComputer ', 'Test-ComputerSecureChannel', 'gpupdate /force', 'Get-Volume', 'Get-Printer', 'Get-Service Spooler', 'Get-Service -ComputerName DC01', 'ssh ', 'cls', 'help'];
+  if (ctx.session.ssh && ctx.session.cfg) return ['interface ', 'switchport access vlan ', 'shutdown', 'no shutdown', 'ip helper-address 10.10.10.10', 'switchport trunk allowed vlan add ', 'exit', 'end'];
+  if (ctx.session.ssh) return ['configure terminal', 'show interfaces status', 'show vlan brief', 'show running-config interface ', 'show logging', 'show ip interface brief', 'show interfaces trunk', 'show access-lists', 'exit'];
+  return ['Unlock-ADAccount ', 'Enable-ADAccount ', 'Set-ADAccountPassword ', 'Add-ADGroupMember ', 'Move-ADObject ', 'New-ADUser ', 'Start-Service ', 'Restart-Service ', 'Set-DnsClientServerAddress -ResetServerAddresses', 'Set-NetIPInterface -Dhcp Enabled', 'Restart-Computer', 'Test-ComputerSecureChannel -Repair', 'ipconfig', 'ipconfig /all', 'ipconfig /renew', 'ping ', 'nslookup ', 'tracert ', 'gpresult /r', 'whoami /groups', 'net use', 'klist', 'Get-ADUser ', 'Get-ADPrincipalGroupMembership ', 'Get-ADGroupMember ', 'Search-ADAccount -LockedOut', 'Search-ADAccount -AccountDisabled', 'Search-ADAccount -PasswordExpired', 'Get-ADComputer ', 'Test-ComputerSecureChannel', 'gpupdate /force', 'Get-Volume', 'Get-Printer', 'Get-Service Spooler', 'Get-Service -ComputerName DC01', 'ssh ', 'cls', 'help'];
 }
 
-export function execute(line: string, ctx: TermCtx): TermResult {
+/** Potok „Get-ADUser x | Unlock-ADAccount” / „Get-Service spooler | Restart-Service” → polecenie z argumentem. */
+function rewritePipe(line: string): string {
+  const parts = line.split('|').map((p) => p.trim());
+  if (parts.length < 2) return line;
+  const first = tokenize(parts[0]);
+  const second = tokenize(parts[1]);
+  const src = first[0]?.toLowerCase();
+  const dst = second[0]?.toLowerCase();
+  if (!dst || !adminCommands.some((c) => c.names.includes(dst))) return line;
+  if ((src === 'get-aduser' || src === 'get-service') && first[1]) return [second[0], first.find((a, i) => i > 0 && !a.startsWith('-')) ?? '', ...second.slice(1), ...(src === 'get-service' && param(first, 'computername') ? ['-ComputerName', param(first, 'computername')!] : [])].map((a) => (/\s/.test(a) ? `"${a}"` : a)).join(' ');
+  return line;
+}
+
+export function execute(rawLine: string, ctx: TermCtx): TermResult {
+  const line = rewritePipe(rawLine);
   const args = tokenize(line.trim());
   if (args.length === 0) return { lines: [] };
   const name = args[0].toLowerCase();
@@ -42,11 +62,12 @@ export function execute(line: string, ctx: TermCtx): TermResult {
   if (name === 'cls' || name === 'clear') return { lines: [], effects: { clear: true } };
 
   if (ctx.session.ssh) {
+    const cfg = configLine(args, ctx);
+    if (cfg) return cfg;
+    if (args[0].toLowerCase() === 'do' && args[1]) args.shift();
     if (name === 'exit' || name === 'logout' || name === 'end') return { lines: [L(`Connection to ${getDevice(ctx.topo, ctx.session.ssh).hostname} closed.`, 'muted')], effects: { ssh: null } };
     if (name === 'enable' || name === 'en' || name === 'terminal') return { lines: [] };
-    if (name === 'conf' || name === 'configure')
-      return { lines: [L(ctx.lang === 'en' ? '% Configuration mode is disabled in the simulator – apply changes in the "Fix" panel.' : '% Tryb konfiguracji jest wyłączony w symulatorze – zmiany wprowadzasz w panelu „Naprawa”.', 'warn')] };
-    const cmd = iosCommands.find((c) => c.names.includes(name));
+    const cmd = iosCommands.find((c) => c.names.includes(args[0].toLowerCase()));
     if (!cmd) return { lines: [L(`% Invalid input detected at '^' marker.`, 'err')] };
     return cmd.run(args.slice(1), ctx);
   }
@@ -56,7 +77,9 @@ export function execute(line: string, ctx: TermCtx): TermResult {
       lines: [
         L(ctx.lang === 'en' ? 'Available commands:' : 'Dostępne polecenia:', 'muted'),
         ...windowsCommands.map((c) => L(`  ${c.usage}`)),
-        L(`  ssh <SW-BIURO | SW-KSIEG | SW-IT | SW-SPRZED | SW-CORE | R1>   → ${ctx.lang === 'en' ? 'then' : 'potem'}: show …, exit`),
+        L(ctx.lang === 'en' ? 'Repair commands (change the system):' : 'Polecenia naprawcze (zmieniają system):', 'muted'),
+        ...adminCommands.map((c) => L(`  ${c.usage}`)),
+        L(`  ssh <SW-BIURO | SW-KSIEG | SW-IT | SW-SPRZED | SW-CORE | R1>   → ${ctx.lang === 'en' ? 'then' : 'potem'}: show …, configure terminal, exit`),
         L('  cls'),
       ],
     };
@@ -72,7 +95,7 @@ export function execute(line: string, ctx: TermCtx): TermResult {
     return { lines: [L(`Connected to ${dev.hostname} (${mgmt}) as admin.`, 'muted'), L('')], effects: { ssh: dev.id } };
   }
 
-  const cmd = windowsCommands.find((c) => c.names.includes(name));
+  const cmd = winCmds.find((c) => c.names.includes(name));
   if (!cmd) {
     return { lines: [L(`${args[0]} : The term '${args[0]}' is not recognized as the name of a cmdlet, function, script file, or operable program.`, 'err'), L(ctx.lang === 'en' ? "Type 'help' to list commands." : "Wpisz 'help', aby zobaczyć listę poleceń.", 'muted')] };
   }

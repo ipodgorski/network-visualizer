@@ -319,7 +319,12 @@ export type Fault =
   // --- awarie stacji roboczej ---
   | { type: 'trustBroken'; device: DeviceId }
   | { type: 'setIp'; device: DeviceId; ip: { address: string; prefix: number; gateway?: string; dns?: string[] } }
-  | { type: 'diskFull'; device: DeviceId };
+  | { type: 'diskFull'; device: DeviceId }
+  /**
+   * Flaga stanu poza siecią (Microsoft 365, Intune, ustawienia Windows, poczta…).
+   * key np. 'mfaLost', 'noLicense', 'cameraPrivacy'; target – login albo komputer.
+   */
+  | { type: 'flag'; key: string; target: string; value?: string };
 
 // ---------- obciążenie ----------
 /** Grupa klientów, między których dzielony jest ruch z suwaka (każdy PC na mapie reprezentuje grupę osób). */
@@ -357,7 +362,22 @@ export interface FixOption {
   /** Wyjaśnienie, gdy ta opcja jest błędna (może zależeć od wariantu awarii). */
   feedback: LocalizedText;
   feedbackByVariant?: Record<string, LocalizedText>;
+  /**
+   * Jak wykonać tę naprawę w narzędziach: lista zestawów akcji (wystarczy jeden zestaw, w nim wszystkie akcje,
+   * kolejność dowolna). Np. [['ad.unlock:pnowak']]. Brak = decyzja albo czynność fizyczna (przycisk w panelu).
+   */
+  actions?: string[][];
+  /** Gdzie się to robi – do podpowiedzi i grupowania w panelu. */
+  via?: FixVia;
+  /** Wymaga wcześniejszego potwierdzenia tożsamości rozmówcy (reset hasła, odblokowanie, klucz BitLocker). */
+  needsIdentity?: boolean;
+  /** Dla naprawy 'escalate': do kogo przekazać zgłoszenie. */
+  escalateTo?: EscalationTarget;
 }
+
+export type EscalationTarget = 'l2' | 'vendor' | 'security' | 'owner';
+
+export type FixVia = 'terminal' | 'ssh' | 'aduc' | 'desktop' | 'portal' | 'desk' | 'rack' | 'decision';
 
 /** Wariant awarii – to samo zgłoszenie może mieć różne przyczyny (losowane przy starcie). */
 export interface TicketVariant {
@@ -371,7 +391,7 @@ export interface TicketVariant {
   idealPath: string[];
 }
 
-export type TicketCategory = 'ad' | 'network' | 'hardware' | 'printer' | 'software' | 'security';
+export type TicketCategory = 'ad' | 'network' | 'hardware' | 'printer' | 'software' | 'security' | 'm365' | 'remote';
 
 /** Pytanie do zgłaszającego (rozmowa telefoniczna / czat) – odpowiedź może zależeć od wariantu. */
 export interface TicketQuestion {
@@ -409,4 +429,15 @@ export interface Ticket {
   verify?: string | Scenario;
   /** Czego uczy to zgłoszenie – pokazywane w podsumowaniu. */
   lesson?: LocalizedText;
+  /** Poziom trudności: 1 – podstawy, 2 – średni, 3 – trudny. */
+  level?: 1 | 2 | 3;
+  /** Dodatkowe (błędne) przyczyny do wyboru w diagnozie – obok przyczyn z wariantów. */
+  wrongCauses?: LocalizedText[];
+  /**
+   * Losowanie obsady: 'person' – inna osoba z tego samego działu, 'any' – osoba z dowolnego działu (tej samej płci,
+   * żeby zgadzała się polska gramatyka). Brak – zgłoszenie zawsze dotyczy tej samej osoby.
+   */
+  cast?: 'person' | 'any';
+  /** Powiązane artykuły z bazy wiedzy. */
+  kb?: string[];
 }

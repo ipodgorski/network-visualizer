@@ -2,6 +2,7 @@
  * Rozmowa telefoniczna ze zgłaszającym: powitanie, pytania (o zgłoszenie i ogólne), ponaglenia
  * i pasek cierpliwości. Ton rozmowy wpływa na zadowolenie użytkownika w podsumowaniu.
  */
+import { ShieldCheck } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { GENERIC_QUESTIONS, GREETINGS, NUDGE_REPLIES, personaOf, politeForm } from '../../data/callers';
 import { activeDirectory } from '../../data/activeDirectory';
@@ -17,6 +18,8 @@ const TXT = {
     genericQ: 'Pytania ogólne (mniej przydatne, męczą rozmówcę)',
     reply: 'Odpowiedz:',
     temper: { calm: ['spokojny', 'spokojna'], normal: ['zwyczajny', 'zwyczajna'], impatient: ['niecierpliwy', 'niecierpliwa'] },
+    verify: 'Zweryfikuj tożsamość (numer pracownika + oddzwonienie na numer z książki adresowej)',
+    verified: 'tożsamość potwierdzona',
   },
   en: {
     call: 'Call',
@@ -26,6 +29,8 @@ const TXT = {
     genericQ: 'General questions (less useful, tire the caller)',
     reply: 'Reply:',
     temper: { calm: ['calm', 'calm'], normal: ['average', 'average'], impatient: ['impatient', 'impatient'] },
+    verify: 'Verify identity (employee number + call back on the directory number)',
+    verified: 'identity verified',
   },
 };
 
@@ -56,7 +61,10 @@ export function Conversation() {
           <div className="truncate text-xs font-semibold text-white">
             📞 {x.call}: {name}
           </div>
-          <div className="text-[10.5px] text-slate-500">{x.temper[persona.temper][persona.female ? 1 : 0]}</div>
+          <div className="text-[10.5px] text-slate-500">
+            {x.temper[persona.temper][persona.female ? 1 : 0]}
+            {hd.identityVerified && <span className="ml-1.5 text-emerald-300">· ✓ {x.verified}</span>}
+          </div>
         </div>
         <div className="w-24" title={`${x.patience}: ${Math.round(p)}%`}>
           <div className="text-right text-[10px] text-slate-500">{x.patience}</div>
@@ -69,7 +77,7 @@ export function Conversation() {
       {hd.chat.length > 0 && (
         <div className="scrollbar-thin max-h-56 space-y-1 overflow-y-auto px-3 py-2 text-xs">
           {hd.chat.map((m, i) => (
-            <p key={i} className={m.from === 'tech' ? 'ml-6 rounded-lg rounded-tr-sm bg-sky-500/15 px-2.5 py-1.5 text-sky-100' : 'mr-6 rounded-lg rounded-tl-sm bg-ink-800 px-2.5 py-1.5 text-slate-200'}>
+            <p key={i} className={m.from === 'tech' ? 'ml-6 rounded-lg rounded-tr-sm bg-sky-500/15 px-2.5 py-1.5 text-sky-100' : m.from === 'system' ? 'text-center text-[10.5px] text-slate-500' : 'mr-6 rounded-lg rounded-tl-sm bg-ink-800 px-2.5 py-1.5 text-slate-200'}>
               {pl(lt(m.text))}
             </p>
           ))}
@@ -98,6 +106,11 @@ export function Conversation() {
           </>
         ) : (
           <>
+            {!hd.identityVerified && ticket.reporter.user !== 'gosc' && (
+              <button onClick={hd.verifyIdentity} className="flex w-full items-center gap-2 rounded-lg border border-emerald-400/40 px-2.5 py-1.5 text-left text-xs text-emerald-100 hover:bg-emerald-400/10">
+                <ShieldCheck size={13} className="shrink-0" /> {x.verify}
+              </button>
+            )}
             {!!ticket.questions?.some((_, i) => !hd.asked.includes(i)) && (
               <div className="space-y-1">
                 <p className="text-[10px] uppercase tracking-wider text-slate-500">{x.ticketQ}</p>

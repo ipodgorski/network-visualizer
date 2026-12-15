@@ -41,7 +41,6 @@ function userLoggedOn(ctx: TermCtx): boolean {
 
 /** OU, w którym leży grupa (do DN w MemberOf). */
 const GROUP_OU: Record<string, string> = { GG_Biuro: 'Biuro', GG_Ksiegowosc: 'Ksiegowosc', GG_IT: 'IT', GG_Sprzedaz: 'Sprzedaz', GG_HelpDesk: 'IT' };
-const sim = (ctx: TermCtx, pl: string, en: string) => (ctx.lang === 'en' ? en : pl);
 
 // ───────────────────────── ipconfig ─────────────────────────
 function ipconfig(args: string[], ctx: TermCtx): TermResult {
@@ -52,20 +51,20 @@ function ipconfig(args: string[], ctx: TermCtx): TermResult {
   const all = flag === '/all';
   const adapter = dev.kind === 'laptop' ? 'Wireless LAN adapter Wi-Fi' : 'Ethernet adapter Ethernet';
 
-  if (flag === '/flushdns') return { lines: [L('Windows IP Configuration'), L(''), L('Successfully flushed the DNS Resolver Cache.', 'ok')] };
+  if (flag === '/flushdns') return { lines: [L('Windows IP Configuration'), L(''), L('Successfully flushed the DNS Resolver Cache.', 'ok')], effects: { action: `pc.flushdns:${ctx.host}` } };
   if (flag === '/release') {
     if (!nic.ip) return { lines: [L('An error occurred while releasing interface Ethernet : The operation failed as no adapter is in the state permissible for this operation.', 'err')] };
     return { lines: [L('Windows IP Configuration'), L(''), L(`${adapter}:`), L(''), L(dots('Connection-specific DNS Suffix') + '')], effects: { release: true } };
   }
   if (flag === '/renew') {
-    if (nic.ip?.source === 'static') return { lines: [L('Windows IP Configuration'), L(''), L('The operation failed as no adapter is in the state permissible for this operation.', 'err')] };
+    if (nic.ip?.source === 'static') return { lines: [L('Windows IP Configuration'), L(''), L('The operation failed as no adapter is in the state permissible for this operation.', 'err')], effects: { action: `pc.renew:${ctx.host}` } };
     const r = dhcpRequest(ctx.topo, ctx.host);
     if (!r.ok) {
       const msg =
         r.reason === 'media'
           ? 'An error occurred while renewing interface Ethernet : The media is disconnected.'
           : 'An error occurred while renewing interface Ethernet : unable to contact your DHCP server. Request has timed out.';
-      return { lines: [L('Windows IP Configuration'), L(''), L(msg, 'err')] };
+      return { lines: [L('Windows IP Configuration'), L(''), L(msg, 'err')], effects: { action: `pc.renew:${ctx.host}` } };
     }
     const vlan = ctx.topo.vlans.find((v) => v.id === r.scopeVlan)!;
     return {
@@ -300,9 +299,9 @@ function netUse(args: string[], ctx: TermCtx): TermResult {
   if (!r.ok || !reachIp(ctx.topo, ctx.host, r.address).ok) return { lines: [L('System error 53 has occurred.', 'err'), L(''), L('The network path was not found.', 'err')] };
   const access = shareAccess(ctx.ad, ctx.user, unc.replace(/^\\\\[^\\]+/, (m) => m.toUpperCase()));
   if (access === 'not-found') return { lines: [L('System error 67 has occurred.', 'err'), L(''), L('The network name cannot be found.', 'err')] };
-  if (access === 'denied') return { lines: [L('System error 5 has occurred.', 'err'), L(''), L('Access is denied.', 'err')] };
   const letter = drive === '*' ? 'Z:' : drive;
-  return { lines: [L(drive === '*' ? `Drive ${letter} is now connected to ${unc}.` : ''), L('The command completed successfully.', 'ok')], effects: { map: { drive: letter, unc } } };
+  if (access === 'denied') return { lines: [L('System error 5 has occurred.', 'err'), L(''), L('Access is denied.', 'err')], effects: { action: `pc.map:${ctx.host}:${letter}` } };
+  return { lines: [L(drive === '*' ? `Drive ${letter} is now connected to ${unc}.` : ''), L('The command completed successfully.', 'ok')], effects: { map: { drive: letter, unc }, action: `pc.map:${ctx.host}:${letter}` } };
 }
 
 // ───────────────────────── PowerShell AD / usługi ─────────────────────────
@@ -465,7 +464,8 @@ Cached Tickets: (2)
 function testSecureChannel(args: string[], ctx: TermCtx): TermResult {
   const dev = getDevice(ctx.topo, ctx.host);
   if (args.some((a) => a.toLowerCase() === '-repair')) {
-    return { lines: [L(sim(ctx, 'Symulator: naprawę wybierasz w panelu „Naprawa” (tam zobaczysz, czy to dobry pomysł).', 'Simulator: choose the repair in the "Fix" panel (it will tell you whether it is right).'), 'warn')] };
+    if (!canLocateDc(ctx.topo, ctx.host)) return { lines: [L('Test-ComputerSecureChannel : Cannot reset the secure channel password for the computer account in the domain. Operation failed with: The specified domain either does not exist or could not be contacted.', 'err')] };
+    return { lines: [L('True', 'ok')], effects: { action: `pc.repairtrust:${ctx.host}` } };
   }
   if (!canLocateDc(ctx.topo, ctx.host)) return { lines: [L('Test-ComputerSecureChannel : Cannot verify the secure channel for the local computer. Operation failed with: The specified domain either does not exist or could not be contacted.', 'err')] };
   if (dev.trustBroken) return { lines: [L('WARNING: The secure channel between the local computer and the domain firma.local is broken.', 'warn'), L('False', 'err')] };

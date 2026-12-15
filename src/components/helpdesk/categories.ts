@@ -8,5 +8,7 @@ export const CATEGORY: Record<TicketCategory, { pl: string; en: string; cls: str
   printer: { pl: 'Drukarki', en: 'Printers', cls: 'border-teal-400/40 text-teal-200' },
   software: { pl: 'Oprogramowanie', en: 'Software', cls: 'border-violet-400/40 text-violet-200' },
   security: { pl: 'Bezpieczeństwo', en: 'Security', cls: 'border-rose-400/40 text-rose-200' },
+  m365: { pl: 'Microsoft 365', en: 'Microsoft 365', cls: 'border-blue-400/40 text-blue-200' },
+  remote: { pl: 'Praca zdalna', en: 'Remote work', cls: 'border-lime-400/40 text-lime-200' },
 };
 

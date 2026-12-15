@@ -16,6 +16,8 @@ import type { LocalizedText } from '../types';
 import { useHistory } from './historyStore';
 import { useShift } from './shiftStore';
 import { loadJson, pickWeighted, saveJson } from './ticketPick';
+import { describeAction, isPartOfFix, matchFixes, sameAction } from '../engine/actions';
+import { GENERIC_CAUSES } from '../data/ticketMeta';
 import { useUi } from './uiStore';
 
 export type Phase = 'inbox' | 'diagnosing' | 'verifying' | 'summary';
@@ -69,6 +71,22 @@ interface HelpdeskState {
   nudgePending: boolean;
   /** Wybrane zakończenie rozmowy (indeks CLOSINGS) – po nim liczymy zadowolenie. */
   closing: number | null;
+  /** Akcje wykonane w narzędziach (terminal, konsola AD, pulpit, portal, przy biurku). */
+  actionsDone: string[];
+  /** Zmiany, które nie miały związku ze zgłoszeniem. */
+  extraActions: string[];
+  /** Diagnoza: id przyczyny ('v:<wariant>', 'w:<n>', 'g:<n>') i kolejność opcji. */
+  diagnosis: string | null;
+  diagOptions: string[];
+  diagChanges: number;
+  /** Czy rozmówca potwierdził tożsamość (wymagane przy resecie hasła, odblokowaniu…). */
+  identityVerified: boolean;
+  /** Błędy bezpieczeństwa / procedury (np. reset bez weryfikacji tożsamości). */
+  mistakes: string[];
+  /** Pokazana lista gotowych napraw (łatwiejszy tryb, kosztuje punkty). */
+  easyMode: boolean;
+  /** Wynik ostatniej akcji / naprawy (pokazywany w panelu). */
+  lastMessage: Line[] | null;
 
   setConsoleTab: (t: 'terminal' | 'aduc' | 'desktop') => void;
   greet: (i: number) => void;
@@ -77,6 +95,13 @@ interface HelpdeskState {
   /** Spadek cierpliwości z upływem czasu (tylko „Dzień pracy”). */
   decay: (points: number) => void;
   closeCall: (i: number) => void;
+  /** Akcja z narzędzia – zwraca linie do pokazania w terminalu / komunikat. */
+  doAction: (action: string) => Line[];
+  /** Próba wykonania naprawy (z panelu albo przez akcję). */
+  tryFix: (fixId: string) => Line[];
+  setDiagnosis: (id: string) => void;
+  verifyIdentity: () => void;
+  setEasyMode: (on: boolean) => void;
   setFilter: (f: TicketCategory | 'all') => void;
   /** Losuje zgłoszenie (z bieżącego filtra), z mniejszą szansą na już rozwiązane. */
   openRandom: () => void;
@@ -106,10 +131,52 @@ export function activeFaults(s: Pick<HelpdeskState, 'phase' | 'ticketId' | 'vari
   return [...(getVariant(getTicket(s.ticketId), s.variantId)?.faults ?? []), ...s.sessionFaults];
 }
 
-/** Wynik: kary za podpowiedzi, błędne naprawy i „błądzenie” w terminalu. */
-export function computeScore(s: Pick<HelpdeskState, 'hintsShown' | 'wrongFixes' | 'commands'> & { checked?: string[] }, ideal: number): number {
+/** Opcje diagnozy: przyczyny ze wszystkich wariantów + błędne przyczyny, w losowej kolejności. */
+export function buildDiagOptions(t: Ticket, rnd: () => number = Math.random): string[] {
+  const ids = [...t.variants.map((v) => `v:${v.id}`), ...(t.wrongCauses ?? []).map((_, i) => `w:${i}`)];
+  GENERIC_CAUSES[t.category].forEach((_, i) => ids.length < 4 && ids.push(`g:${i}`));
+  for (let i = ids.length - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1));
+    [ids[i], ids[j]] = [ids[j], ids[i]];
+  }
+  return ids;
+}
+
+export function diagText(t: Ticket, id: string): LocalizedText {
+  const [k, rest] = [id.slice(0, 1), id.slice(2)];
+  if (k === 'v') return t.variants.find((v) => v.id === rest)?.inShort ?? { pl: '', en: '' };
+  if (k === 'w') return t.wrongCauses?.[Number(rest)] ?? { pl: '', en: '' };
+  return GENERIC_CAUSES[t.category][Number(rest)] ?? { pl: '', en: '' };
+}
+
+type ScoreInput = Pick<HelpdeskState, 'hintsShown' | 'wrongFixes' | 'commands' | 'checked' | 'diagnosis' | 'diagChanges' | 'mistakes' | 'easyMode' | 'extraActions' | 'variantId'>;
+
+export interface ScoreItem {
+  key: string;
+  label: LocalizedText;
+  delta: number;
+}
+
+/** Wynik z rozbiciem: co obniżyło punkty. Start 100, minimum 10. */
+export function scoreBreakdown(s: ScoreInput, ideal: number): { total: number; items: ScoreItem[] } {
+  const T = (pl: string, en: string): LocalizedText => ({ pl, en });
+  const items: ScoreItem[] = [];
+  const add = (key: string, label: LocalizedText, delta: number) => delta && items.push({ key, label, delta });
+  add('hints', T(`Podpowiedzi (${s.hintsShown})`, `Hints (${s.hintsShown})`), -10 * s.hintsShown);
+  add('wrong', T(`Błędne naprawy (${s.wrongFixes.length})`, `Wrong fixes (${s.wrongFixes.length})`), -15 * s.wrongFixes.length);
   const extra = Math.max(0, s.commands.length + (s.checked?.length ?? 0) - ideal - 4);
-  return Math.max(10, 100 - s.hintsShown * 10 - s.wrongFixes.length * 15 - extra * 2);
+  add('wander', T('Dużo zbędnych kroków', 'Many unnecessary steps'), -Math.min(20, extra * 2));
+  if (s.diagnosis && s.diagnosis !== `v:${s.variantId}`) add('diag', T('Błędna diagnoza', 'Wrong diagnosis'), -20);
+  add('diagChanges', T('Zmiany diagnozy', 'Diagnosis changes'), -5 * s.diagChanges);
+  add('mistakes', T('Błąd bezpieczeństwa (bez weryfikacji tożsamości)', 'Security mistake (no identity check)'), -15 * s.mistakes.length);
+  if (s.easyMode) add('easy', T('Gotowa lista napraw', 'Ready-made fix list'), -10);
+  add('extra', T(`Niepotrzebne zmiany w systemie (${s.extraActions.length})`, `Unnecessary system changes (${s.extraActions.length})`), -Math.min(15, 3 * s.extraActions.length));
+  const total = Math.max(10, 100 + items.reduce((a, i) => a + i.delta, 0));
+  return { total, items };
+}
+
+export function computeScore(s: ScoreInput, ideal: number): number {
+  return scoreBreakdown(s, ideal).total;
 }
 
 const banner = (t: Ticket): TermEntry => {
@@ -134,7 +201,78 @@ const banner = (t: Ticket): TermEntry => {
   };
 };
 
-export const useHelpdesk = create<HelpdeskState>((set, get) => ({
+export const useHelpdesk = create<HelpdeskState>((set, get) => {
+  const doActionInner = (action: string): Line[] => {
+    const s = get();
+    const t = getTicket(s.ticketId);
+    const v = getVariant(t, s.variantId);
+    if (!t || !v || s.phase !== 'diagnosing') return [];
+    const en = useUi.getState().lang === 'en';
+    const done = [...s.actionsDone, action];
+    const fixes = matchFixes(t, done, action);
+    if (!fixes.length) {
+      const partial = isPartOfFix(t, action);
+      const dup = s.actionsDone.some((a) => sameAction(a, action));
+      set({ actionsDone: dup ? s.actionsDone : done, extraActions: partial || dup ? s.extraActions : [...s.extraActions, action] });
+      return [
+        partial
+          ? { text: en ? '✓ Step recorded – finish the remaining steps of this fix.' : '✓ Krok zapisany – dokończ pozostałe kroki tej naprawy.', tone: 'ok' }
+          : { text: en ? `(Simulator) ${describeAction(action).en} – this does not affect the problem in the ticket.` : `(Symulator) ${describeAction(action).pl} – to nie ma związku z problemem ze zgłoszenia.`, tone: 'muted' },
+      ];
+    }
+    if (!s.diagnosis) return [{ text: en ? 'Simulator: before changing anything, save your diagnosis in the "Diagnosis" panel (what is the cause?).' : 'Symulator: zanim coś zmienisz, zapisz diagnozę w panelu „Diagnoza” (co jest przyczyną?).', tone: 'warn' }];
+    set({ actionsDone: done });
+    const fix = fixes.find((f) => f.id === v.correctFix) ?? fixes[0];
+    return get().tryFix(fix.id);
+  };
+  const tryFixInner = (fixId: string): Line[] => {
+    const s = get();
+    const t = getTicket(s.ticketId);
+    const v = getVariant(t, s.variantId);
+    if (!t || !v || s.phase !== 'diagnosing') return [];
+    const en = useUi.getState().lang === 'en';
+    if (!s.diagnosis) return [{ text: en ? 'Save your diagnosis first (what is the cause?).' : 'Najpierw zapisz diagnozę (co jest przyczyną?).', tone: 'warn' }];
+    if (fixId.startsWith('escalate:')) {
+      const target = fixId.slice('escalate:'.length);
+      const esc = t.fixes.find((f) => f.id === 'escalate');
+      if (esc && esc.escalateTo === target) {
+        get().applyFix('escalate');
+        return [{ text: en ? '✓ Escalated to the right team with a complete description.' : '✓ Przekazano do właściwego zespołu z pełnym opisem.', tone: 'ok' }];
+      }
+      set({ wrongFixes: [...s.wrongFixes, 'escalate'], lastFeedback: { fixId: 'escalate', ok: false } });
+      get().decay(PATIENCE.wrongFix);
+      return [
+        {
+          text: esc
+            ? en
+              ? '✗ Escalating is right, but not to this team – they will send it back.'
+              : '✗ Eskalacja to dobry pomysł, ale nie do tego zespołu – odeślą zgłoszenie z powrotem.'
+            : en
+              ? '✗ Unnecessary escalation – first line can fix this. Second line will send it back and the user waits longer.'
+              : '✗ Niepotrzebna eskalacja – I linia może to naprawić sama. II linia odeśle zgłoszenie, a użytkownik czeka dłużej.',
+          tone: 'err',
+        },
+      ];
+    }
+    let fix = t.fixes.find((f) => f.id === fixId);
+    if (!fix) return [];
+    if (fix.needsIdentity && !s.identityVerified) {
+      // Ta sama czynność bez weryfikacji to inna (błędna) naprawa, jeśli zgłoszenie ją opisuje
+      const alt = t.fixes.find((f) => f.id !== fix!.id && !f.needsIdentity && f.actions?.some((set) => fix!.actions?.some((fs) => fs.join() === set.join())));
+      if (alt) fix = alt;
+      else {
+        set({ mistakes: [...s.mistakes, fix.id], chat: [...s.chat, { from: 'system', text: { pl: '⚠ Nie potwierdzono tożsamości rozmówcy.', en: '⚠ Caller identity not verified.' } }] });
+        return [{ text: en ? 'Simulator: STOP – you did not verify who is calling. Ask a verification question first (conversation panel), then repeat.' : 'Symulator: STOP – nie sprawdziłeś, kto dzwoni. Najpierw zweryfikuj tożsamość (panel rozmowy), potem powtórz.', tone: 'err' }];
+      }
+    }
+    get().applyFix(fix.id);
+    const after = get();
+    if (after.lastFeedback?.ok) return [{ text: en ? '✓ The fix worked.' : '✓ Naprawa zadziałała.', tone: 'ok' }];
+    const fb = fix.feedbackByVariant?.[v.id] ?? fix.feedback;
+    return [{ text: `✗ ${en ? fb.en : fb.pl}`, tone: 'err' }];
+  };
+
+  return {
   active: false,
   phase: 'inbox',
   ticketId: null,
@@ -157,6 +295,15 @@ export const useHelpdesk = create<HelpdeskState>((set, get) => ({
   nudgesShown: 0,
   nudgePending: false,
   closing: null,
+  actionsDone: [],
+  extraActions: [],
+  diagnosis: null,
+  diagOptions: [],
+  diagChanges: 0,
+  identityVerified: false,
+  mistakes: [],
+  easyMode: false,
+  lastMessage: null,
   asked: [],
   checked: [],
   consoleTab: 'terminal',
@@ -215,6 +362,34 @@ export const useHelpdesk = create<HelpdeskState>((set, get) => ({
     }
     set({ patience });
   },
+  doAction: (action) => {
+    const lines = doActionInner(action);
+    if (lines.length) set({ lastMessage: lines });
+    return lines;
+  },
+  tryFix: (fixId) => {
+    const lines = tryFixInner(fixId);
+    if (lines.length) set({ lastMessage: lines });
+    return lines;
+  },
+  setDiagnosis: (id) => set((s) => ({ diagnosis: id, diagChanges: s.diagnosis && s.diagnosis !== id ? s.diagChanges + 1 : s.diagChanges })),
+  verifyIdentity: () => {
+    const s = get();
+    const t = getTicket(s.ticketId);
+    if (!t || s.identityVerified) return;
+    const female = personaOf(t.reporter.user).female;
+    set({
+      identityVerified: true,
+      chat: [
+        ...s.chat,
+        { from: 'tech', text: { pl: `Dla bezpieczeństwa: proszę podać numer pracownika. Oddzwonię też na ${female ? 'Pani' : 'Pana'} numer z książki adresowej.`, en: 'For security: please give me your employee number. I will also call you back on your directory number.' } },
+        { from: 'user', text: { pl: 'Jasne, numer 10' + (40 + (t.reporter.user.length % 50)) + '. Odbieram – tak, to ja.', en: 'Sure, number 10' + (40 + (t.reporter.user.length % 50)) + '. Picking up – yes, it is me.' } },
+        { from: 'system', text: { pl: '✓ Tożsamość potwierdzona.', en: '✓ Identity verified.' } },
+      ],
+    });
+    get().decay(PATIENCE.ticketQuestion);
+  },
+  setEasyMode: (easyMode) => set({ easyMode }),
   closeCall: (i) => {
     const s = get();
     const t = getTicket(s.ticketId);
@@ -285,6 +460,15 @@ export const useHelpdesk = create<HelpdeskState>((set, get) => ({
       nudgesShown: 0,
       nudgePending: false,
       closing: null,
+      actionsDone: [],
+      extraActions: [],
+      diagnosis: null,
+      diagOptions: buildDiagOptions(t),
+      diagChanges: 0,
+      identityVerified: false,
+      mistakes: [],
+      easyMode: false,
+      lastMessage: null,
     });
   },
   backToInbox: () => {
@@ -309,7 +493,8 @@ export const useHelpdesk = create<HelpdeskState>((set, get) => ({
     const e = res.effects ?? {};
     let session = s.session;
     let sessionFaults = s.sessionFaults;
-    if (e.ssh !== undefined) session = { ...session, ssh: e.ssh ?? undefined };
+    if (e.ssh !== undefined) session = { ...session, ssh: e.ssh ?? undefined, cfg: undefined, cfgIface: undefined };
+    if (e.session) session = { ...session, ...e.session };
     if (e.map) session = { ...session, mapped: { ...session.mapped, [e.map.drive]: e.map.unc } };
     if (e.release) sessionFaults = [...sessionFaults, { type: 'noIp', device: t.reporter.device }];
     if (e.renewed) sessionFaults = sessionFaults.filter((f) => !(f.type === 'noIp' && f.device === t.reporter.device));
@@ -319,6 +504,14 @@ export const useHelpdesk = create<HelpdeskState>((set, get) => ({
       session,
       sessionFaults,
     });
+    if (e.action) {
+      const extra = get().doAction(e.action);
+      if (extra.length) {
+        const term = get().term;
+        const last = term.at(-1);
+        if (last) set({ term: [...term.slice(0, -1), { ...last, lines: [...last.lines, ...extra] }] });
+      }
+    }
   },
   showHint: () => set((s) => ({ hintsShown: Math.min(s.hintsShown + 1, getTicket(s.ticketId)?.hints.length ?? 0) })),
   applyFix: (fixId) => {
@@ -357,4 +550,5 @@ export const useHelpdesk = create<HelpdeskState>((set, get) => ({
     useScenario.getState().close();
     set({ phase: 'summary', best, solved });
   },
-}));
+};
+});

@@ -122,6 +122,41 @@ function show(args: string[], ctx: TermCtx): TermResult {
   return { lines: [L('% Supported: show interfaces status | show interfaces trunk | show vlan brief | show ip interface brief | show running-config interface <if> | show logging | show access-lists', 'muted')] };
 }
 
+/**
+ * Tryb konfiguracji: configure terminal → interface X → polecenia interfejsu.
+ * Zmiany zwracają akcje naprawcze (sw.vlan, sw.noshut, sw.helper, sw.trunkadd), które sprawdza tryb Help Desk.
+ * UPROSZCZENIE: konfiguracja nie jest zapisywana w topologii – o efekcie decyduje porównanie z naprawą zgłoszenia.
+ */
+export function configLine(args: string[], ctx: TermCtx): TermResult | null {
+  const dev = getDevice(ctx.topo, ctx.session.ssh!);
+  const a = args.map((x) => x.toLowerCase());
+  const s = ctx.session;
+  const pref = (w: string | undefined, full: string, min = 2) => !!w && full.startsWith(w) && w.length >= min;
+  if (!s.cfg) {
+    if (pref(a[0], 'configure', 4) && (!a[1] || pref(a[1], 'terminal', 1))) return { lines: [L('Enter configuration commands, one per line.  End with CNTL/Z.')], effects: { session: { cfg: 'global', cfgIface: undefined } } };
+    if (a[0] === 'reload') return { lines: [L('Proceed with reload? [confirm]'), L(`%SYS-5-RELOAD: Reload requested by admin on vty0. Reload Reason: Reload Command.`, 'warn')], effects: { action: `sw.reload:${dev.id}` } };
+    if (pref(a[0], 'write', 2) || (a[0] === 'copy' && a[1]?.startsWith('run'))) return { lines: [L('Building configuration...'), L('[OK]', 'ok')] };
+    return null;
+  }
+  if (a[0] === 'end' || a[0] === '^z') return { lines: [L(`%SYS-5-CONFIG_I: Configured from console by admin on vty0`, 'muted')], effects: { session: { cfg: undefined, cfgIface: undefined } } };
+  if (a[0] === 'exit') return { lines: [], effects: { session: s.cfg === 'if' ? { cfg: 'global', cfgIface: undefined } : { cfg: undefined } } };
+  if (a[0] === 'do') return null;
+  if (pref(a[0], 'interface', 3)) {
+    const i = findIface(dev, args.slice(1).join(''));
+    if (!i) return { lines: [L("% Invalid input detected at '^' marker.", 'err')] };
+    return { lines: [], effects: { session: { cfg: 'if', cfgIface: i.name } } };
+  }
+  if (s.cfg !== 'if' || !s.cfgIface) return { lines: [L("% Invalid input detected at '^' marker.", 'err')] };
+  const ifn = s.cfgIface;
+  if (pref(a[0], 'switchport', 3) && a[1] === 'access' && a[2] === 'vlan' && a[3]) return { lines: [], effects: { action: `sw.vlan:${dev.id}:${ifn}:${a[3]}` } };
+  if (pref(a[0], 'switchport', 3) && a[1] === 'trunk' && a[2] === 'allowed' && a[3] === 'vlan' && a[4] === 'add' && a[5]) return { lines: [], effects: { action: `sw.trunkadd:${dev.id}:${ifn}:${a[5]}` } };
+  if (pref(a[0], 'shutdown', 4)) return { lines: [L(`%LINK-5-CHANGED: Interface ${longName(ifn)}, changed state to administratively down`, 'muted')] };
+  if (a[0] === 'no' && pref(a[1], 'shutdown', 4)) return { lines: [L(`%LINK-3-UPDOWN: Interface ${longName(ifn)}, changed state to up`, 'ok')], effects: { action: `sw.noshut:${dev.id}:${ifn}` } };
+  if (a[0] === 'ip' && pref(a[1], 'helper-address', 6) && a[2]) return { lines: [], effects: { action: `sw.helper:${dev.id}:${ifn}:${a[2]}` } };
+  if (pref(a[0], 'description', 4)) return { lines: [] };
+  return { lines: [L("% Invalid input detected at '^' marker.", 'err')] };
+}
+
 export const iosCommands: Command[] = [
   { names: ['show', 'sh', 'sho'], usage: 'show interfaces status | vlan brief | running-config interface <if> | logging | ip interface brief', scope: 'ios', run: show },
 ];

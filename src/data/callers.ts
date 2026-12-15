@@ -127,6 +127,8 @@ const GUESS: Record<TicketCategory, LocalizedText> = {
   printer: t('To na pewno te sterowniki, zawsze z nimi problem.', 'It must be the drivers, they are always a problem.'),
   software: t('Może mam wirusa?', 'Maybe I have a virus?'),
   security: t('Mam nadzieję, że to nic takiego… mail wyglądał normalnie.', 'I hope it is nothing… the email looked normal.'),
+  m365: t('Pewnie Microsoft znowu ma awarię.', 'Microsoft is probably down again.'),
+  remote: t('Chyba firmowy serwer nie działa, bo w domu internet mam.', 'The company server must be down, my home internet works.'),
 };
 
 export const GENERIC_QUESTIONS: GenericQuestion[] = [

@@ -11,6 +11,11 @@ export interface TermSession {
   ssh?: DeviceId;
   /** Dyski zmapowane ręcznie w tej sesji (net use). */
   mapped: Record<string, string>;
+  /** Tryb konfiguracji IOS: global („(config)#”) albo interfejs („(config-if)#”). */
+  cfg?: 'global' | 'if';
+  cfgIface?: string;
+  /** Konta utworzone w tej sesji (New-ADUser) – żeby Add-ADGroupMember je znalazł. */
+  created?: string[];
 }
 
 export interface TermCtx {
@@ -31,6 +36,10 @@ export interface TermEffects {
   release?: true;
   renewed?: true;
   clear?: true;
+  /** Akcja naprawcza (np. 'ad.unlock:pnowak') – sprawdzana przez tryb Help Desk. */
+  action?: string;
+  /** Zmiany w sesji (tryb konfiguracji IOS, utworzone konta). */
+  session?: Partial<TermSession>;
 }
 
 export interface TermResult {

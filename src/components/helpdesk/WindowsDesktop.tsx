@@ -2,16 +2,20 @@
  * Pulpit Windows komputera zgłaszającego (zdalnie albo „przy biurku”).
  * Okna: Ten komputer, Menedżer zadań, Ustawienia (sieć, ekran), Drukarki, Poczta.
  * Wszystko liczone z bieżącego stanu sieci i AD (engine/desktop.ts) – pulpit pokazuje te same awarie co terminal.
- * UPROSZCZENIE: podgląd tylko do odczytu; naprawę wybiera się w panelu „Naprawa”.
+ * Zmiany (adres IP, DNS, tryb ekranu, usługi, sprzątanie dysku) to akcje sprawdzane przez tryb Help Desk,
+ * tak samo jak polecenia w terminalu.
+ * UPROSZCZENIE: zmiana, która nie naprawia zgłoszenia, nie zmienia wyglądu pulpitu (symulator tylko ją zapisuje).
  */
 import { AnimatePresence, motion } from 'framer-motion';
-import { useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
+import { Cable, Folder, Footprints, MonitorSmartphone, TriangleAlert, User, Wifi, WifiOff, X as XIcon } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
 import { activeDirectory } from '../../data/activeDirectory';
 import { DESK_SCENES } from '../../data/desktopScenes';
 import { topology } from '../../data/topology';
 import { deriveAd } from '../../engine/ad';
 import { desktopState, type DesktopState } from '../../engine/desktop';
 import { deriveTopology } from '../../engine/network';
+import type { Line } from '../../engine/terminal';
 import { useT } from '../../i18n/useT';
 import { activeFaults, getTicket, useHelpdesk } from '../../state/helpdeskStore';
 import { fmtClock, useShift } from '../../state/shiftStore';
@@ -23,7 +27,21 @@ const TXT = {
     remote: 'Pulpit zdalny',
     desk: 'Przy biurku',
     deskWhy: 'nie da się połączyć zdalnie – podchodzisz do stanowiska',
-    readOnly: 'Podgląd – naprawę wybierasz w panelu „Naprawa”.',
+    readOnly: 'Działasz jak na prawdziwym komputerze – symulator sprawdza każdą zmianę.',
+    edit: 'Edytuj',
+    save: 'Zapisz',
+    cancel: 'Anuluj',
+    dnsAssign: 'Przypisanie serwera DNS',
+    preferred: 'Preferowany DNS',
+    alternate: 'Alternatywny DNS',
+    badIp: 'Sprawdź adresy – każdy ma mieć postać 4 liczb 0–255, np. 10.10.20.50.',
+    staticDns: 'Przy ręcznym adresie IP serwery DNS też wpisujesz ręcznie.',
+    second: 'Pokaż tylko na 2',
+    first: 'Pokaż tylko na 1',
+    start2: 'Uruchom',
+    restart: 'Uruchom ponownie',
+    cleanup: 'Oczyszczanie dysku',
+    moveSrv: 'Przenieś na dysk działu (\\\\FS01)',
     off: 'Ekran jest czarny, diody komputera nie świecą. Komputer nie reaguje.',
     darkLocal: 'Zdalnie obraz działa, ale u użytkownika monitor jest czarny. Problem jest między komputerem a monitorem.',
     apps: { explorer: 'Ten komputer', taskmgr: 'Menedżer zadań', settings: 'Ustawienia', printers: 'Drukarki i skanery', mail: 'Poczta', recycle: 'Kosz' } as Record<App, string>,
@@ -79,7 +97,21 @@ const TXT = {
     remote: 'Remote desktop',
     desk: 'At the desk',
     deskWhy: 'cannot connect remotely – you walk to the desk',
-    readOnly: 'Read-only – choose the repair in the "Fix" panel.',
+    readOnly: 'Work as on a real PC – the simulator checks every change.',
+    edit: 'Edit',
+    save: 'Save',
+    cancel: 'Cancel',
+    dnsAssign: 'DNS server assignment',
+    preferred: 'Preferred DNS',
+    alternate: 'Alternate DNS',
+    badIp: 'Check the addresses – each must be 4 numbers 0–255, e.g. 10.10.20.50.',
+    staticDns: 'With a manual IP address you also enter DNS servers manually.',
+    second: 'Show only on 2',
+    first: 'Show only on 1',
+    start2: 'Start',
+    restart: 'Restart',
+    cleanup: 'Disk Cleanup',
+    moveSrv: 'Move to department drive (\\\\FS01)',
     off: 'The screen is black, PC lights are off. The computer does not respond.',
     darkLocal: "Remotely the picture is fine, but the user's monitor is black. The problem is between the PC and the monitor.",
     apps: { explorer: 'This PC', taskmgr: 'Task Manager', settings: 'Settings', printers: 'Printers & scanners', mail: 'Mail', recycle: 'Recycle Bin' } as Record<App, string>,
@@ -133,6 +165,9 @@ const TXT = {
   },
 };
 type Tx = (typeof TXT)['pl'];
+type Act = (...actions: string[]) => void;
+const isIp = (v: string) => /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.test(v) && v.split('.').every((n) => +n <= 255);
+const btnCls = 'rounded border border-slate-400 bg-white px-2 py-0.5 text-[11px] hover:border-sky-500 hover:bg-sky-50';
 
 const ICONS: Record<App, ReactNode> = {
   explorer: <svg viewBox="0 0 24 24" className="h-full w-full"><rect x="2" y="4" width="20" height="13" rx="1.5" fill="#60a5fa" /><rect x="4" y="6" width="16" height="9" fill="#1e3a8a" /><rect x="8" y="18" width="8" height="2" fill="#93c5fd" /></svg>,
@@ -149,7 +184,7 @@ const Bar = ({ pct, danger }: { pct: number; danger?: boolean }) => (
   </div>
 );
 
-function Explorer({ d, x }: { d: DesktopState; x: Tx }) {
+function Explorer({ d, x, act }: { d: DesktopState; x: Tx; act: Act }) {
   const [open, setOpen] = useState(false);
   const local = d.drives.filter((v) => !v.unc);
   const net = d.drives.filter((v) => v.unc);
@@ -169,14 +204,26 @@ function Explorer({ d, x }: { d: DesktopState; x: Tx }) {
           </button>
         );
       })}
+      <button onClick={() => act(`pc.cleanmgr:${d.host}`)} className={btnCls}>
+        {x.cleanup}
+      </button>
       {open && (
         <div className="rounded border border-slate-300 bg-white p-2">
           <div className="mb-1 font-semibold text-slate-700">{x.userFolders} (C:\Users\{d.user})</div>
           {d.folders.map(([name, gb]) => (
-            <div key={name} className="flex items-center gap-2 py-0.5">
-              <span className="w-44 truncate">📁 {name}</span>
-              <div className="flex-1"><Bar pct={(gb / total) * 100} danger={gb > 100} /></div>
+            <div key={name} className="flex flex-wrap items-center gap-2 py-0.5">
+              <span className="flex w-44 items-center gap-1 truncate">
+                <Folder size={13} className="shrink-0 fill-amber-300 text-amber-500" /> {name}
+              </span>
+              <div className="min-w-16 flex-1">
+                <Bar pct={(gb / total) * 100} danger={gb > 100} />
+              </div>
               <span className="w-16 text-right font-mono">{gb.toFixed(1)} GB</span>
+              {/^(Wideo|Videos)/.test(name) && (
+                <button onClick={() => act(`pc.movevideos:${d.host}`)} className={btnCls}>
+                  {x.moveSrv}
+                </button>
+              )}
             </div>
           ))}
         </div>
@@ -206,7 +253,7 @@ const PROCS: [string, number, number][] = [
   ['Antivirus Service', 0.5, 142],
 ];
 
-function TaskMgr({ d, x }: { d: DesktopState; x: Tx }) {
+function TaskMgr({ d, x, act }: { d: DesktopState; x: Tx; act: Act }) {
   const [tab, setTab] = useState<'proc' | 'perf' | 'svc'>('perf');
   return (
     <div className="text-[12px]">
@@ -257,6 +304,11 @@ function TaskMgr({ d, x }: { d: DesktopState; x: Tx }) {
                   <td className="py-0.5 font-mono">{s.name}</td>
                   <td>{s.display}</td>
                   <td className={`text-right ${s.running ? 'text-slate-600' : 'font-semibold text-red-700'}`}>{s.running ? x.running : x.stopped}</td>
+                  <td className="pl-2 text-right">
+                    <button onClick={() => act(`svc.start:${d.host}:${s.name}`)} className={btnCls}>
+                      {s.running ? x.restart : x.start2}
+                    </button>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -267,13 +319,87 @@ function TaskMgr({ d, x }: { d: DesktopState; x: Tx }) {
   );
 }
 
-function Settings({ d, x }: { d: DesktopState; x: Tx }) {
+function NetEdit({ d, x, act, dnsManual, onClose }: { d: DesktopState; x: Tx; act: Act; dnsManual: boolean; onClose: () => void }) {
+  const n = d.net;
+  const [mode, setMode] = useState<'dhcp' | 'static'>(n.mode === 'static' ? 'static' : 'dhcp');
+  const [ip, setIp] = useState(n.mode === 'static' ? (n.ip ?? '') : '');
+  const [mask, setMask] = useState(n.mask && n.mode !== 'apipa' ? n.mask : '255.255.255.0');
+  const [gw, setGw] = useState(n.mode === 'static' ? (n.gateway ?? '') : '');
+  const [dnsMode, setDnsMode] = useState<'auto' | 'manual'>(dnsManual ? 'manual' : 'auto');
+  const [dns1, setDns1] = useState(dnsManual ? (n.dns[0] ?? '') : '');
+  const [dns2, setDns2] = useState(dnsManual ? (n.dns[1] ?? '') : '');
+  const [err, setErr] = useState('');
+  const dnsM = mode === 'static' ? 'manual' : dnsMode;
+  const save = () => {
+    const dnsList = [dns1, dns2].map((v) => v.trim()).filter(Boolean);
+    const toCheck = [...(mode === 'static' ? [ip, mask, ...(gw ? [gw] : [])] : []), ...(dnsM === 'manual' ? dnsList : [])];
+    if (toCheck.some((v) => !isIp(v.trim())) || (dnsM === 'manual' && !dnsList.length) || (mode === 'static' && !ip)) return setErr(x.badIp);
+    const acts: string[] = [];
+    if (mode === 'dhcp' && n.mode === 'static') acts.push(`net.dhcp:${d.host}`);
+    if (mode === 'static' && (n.mode !== 'static' || ip !== n.ip || gw !== (n.gateway ?? ''))) acts.push(`net.static:${d.host}:${ip.trim()}`);
+    if (dnsM === 'auto' && dnsManual) acts.push(`net.dnsauto:${d.host}`);
+    if (dnsM === 'manual' && dnsList.join(',') !== n.dns.join(',')) acts.push(`net.dns:${d.host}:${dnsList.join(',')}`);
+    if (acts.length) act(...acts);
+    onClose();
+  };
+  const inp = (v: string, set: (s: string) => void, label: string, disabled = false) => (
+    <label className="grid grid-cols-[8.5rem_1fr] items-center gap-2">
+      <span className="text-slate-500">{label}</span>
+      <input value={v} disabled={disabled} onChange={(e) => set(e.target.value)} className="w-36 rounded border border-slate-400 bg-white px-1.5 py-0.5 font-mono disabled:bg-slate-100" />
+    </label>
+  );
+  return (
+    <div className="space-y-1.5 rounded border border-sky-300 bg-sky-50/60 p-2">
+      <label className="grid grid-cols-[8.5rem_1fr] items-center gap-2">
+        <span className="text-slate-500">{x.ipAssign}</span>
+        <select value={mode} onChange={(e) => setMode(e.target.value as 'dhcp' | 'static')} className="w-44 rounded border border-slate-400 bg-white px-1 py-0.5">
+          <option value="dhcp">{x.auto}</option>
+          <option value="static">{x.manual}</option>
+        </select>
+      </label>
+      {mode === 'static' && (
+        <>
+          {inp(ip, setIp, x.ipv4)}
+          {inp(mask, setMask, x.mask)}
+          {inp(gw, setGw, x.gw)}
+        </>
+      )}
+      <label className="grid grid-cols-[8.5rem_1fr] items-center gap-2">
+        <span className="text-slate-500">{x.dnsAssign}</span>
+        <select value={dnsM} disabled={mode === 'static'} onChange={(e) => setDnsMode(e.target.value as 'auto' | 'manual')} className="w-44 rounded border border-slate-400 bg-white px-1 py-0.5 disabled:bg-slate-100">
+          <option value="auto">{x.auto}</option>
+          <option value="manual">{x.manual}</option>
+        </select>
+      </label>
+      {mode === 'static' && <p className="text-[11px] text-slate-500">{x.staticDns}</p>}
+      {dnsM === 'manual' && (
+        <>
+          {inp(dns1, setDns1, x.preferred)}
+          {inp(dns2, setDns2, x.alternate)}
+        </>
+      )}
+      {err && <p className="text-[11px] text-red-700">{err}</p>}
+      <div className="flex gap-1.5 pt-1">
+        <button onClick={save} className="rounded bg-sky-600 px-3 py-0.5 text-white hover:bg-sky-700">
+          {x.save}
+        </button>
+        <button onClick={onClose} className={btnCls}>
+          {x.cancel}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function Settings({ d, x, act, dnsManual }: { d: DesktopState; x: Tx; act: Act; dnsManual: boolean }) {
   const [page, setPage] = useState<'net' | 'display'>('net');
+  const [editing, setEditing] = useState(false);
+  const [disp, setDisp] = useState<string>(d.display);
   const n = d.net;
   const status = !n.connected ? x.notConnected : n.internet ? x.connected : x.noInternet;
   return (
     <div className="flex text-[12px]">
-      <nav className="w-36 shrink-0 space-y-0.5 border-r border-slate-300 p-2">
+      <nav className="w-32 shrink-0 space-y-0.5 border-r border-slate-300 p-2">
         {(['net', 'display'] as const).map((k) => (
           <button key={k} onClick={() => setPage(k)} className={`block w-full rounded px-2 py-1 text-left ${page === k ? 'bg-sky-100 font-semibold' : 'hover:bg-slate-200'}`}>
             {k === 'net' ? x.network : x.display}
@@ -288,34 +414,56 @@ function Settings({ d, x }: { d: DesktopState; x: Tx }) {
               <div>{status}</div>
               {n.connected && <div className="text-slate-500">{n.domain ? x.domainOk : x.domainNo}</div>}
             </div>
-            {n.connected && (
-              <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
-                <dt className="text-slate-500">{x.ipAssign}</dt>
-                <dd className={n.mode === 'static' ? 'font-semibold text-amber-700' : n.mode === 'apipa' ? 'font-semibold text-red-700' : ''}>{n.mode === 'static' ? x.manual : n.mode === 'apipa' ? x.apipa : x.auto}</dd>
-                <dt className="text-slate-500">{x.ipv4}</dt>
-                <dd className="font-mono">{n.ip ?? '—'}</dd>
-                <dt className="text-slate-500">{x.mask}</dt>
-                <dd className="font-mono">{n.mask ?? '—'}</dd>
-                <dt className="text-slate-500">{x.gw}</dt>
-                <dd className="font-mono">{n.gateway ?? '—'}</dd>
-                <dt className="text-slate-500">{x.dns}</dt>
-                <dd className="font-mono">{n.dns.join(', ') || '—'}</dd>
-              </dl>
-            )}
+            {n.connected &&
+              (editing ? (
+                <NetEdit d={d} x={x} act={act} dnsManual={dnsManual} onClose={() => setEditing(false)} />
+              ) : (
+                <>
+                  <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
+                    <dt className="text-slate-500">{x.ipAssign}</dt>
+                    <dd className={n.mode === 'static' ? 'font-semibold text-amber-700' : n.mode === 'apipa' ? 'font-semibold text-red-700' : ''}>{n.mode === 'static' ? x.manual : n.mode === 'apipa' ? x.apipa : x.auto}</dd>
+                    <dt className="text-slate-500">{x.ipv4}</dt>
+                    <dd className="font-mono">{n.ip ?? '—'}</dd>
+                    <dt className="text-slate-500">{x.mask}</dt>
+                    <dd className="font-mono">{n.mask ?? '—'}</dd>
+                    <dt className="text-slate-500">{x.gw}</dt>
+                    <dd className="font-mono">{n.gateway ?? '—'}</dd>
+                    <dt className="text-slate-500">{x.dnsAssign}</dt>
+                    <dd className={dnsManual && n.mode !== 'static' ? 'font-semibold text-amber-700' : ''}>{dnsManual ? x.manual : x.auto}</dd>
+                    <dt className="text-slate-500">{x.dns}</dt>
+                    <dd className="font-mono">{n.dns.join(', ') || '—'}</dd>
+                  </dl>
+                  <button onClick={() => setEditing(true)} className={btnCls}>
+                    {x.edit}
+                  </button>
+                </>
+              ))}
           </>
         ) : (
           <>
             <div className="flex items-end justify-center gap-2 py-2">
               {[1, 2].map((i) => (
-                <div key={i} className="grid h-14 w-20 place-items-center rounded border-2 border-sky-600 bg-sky-100 text-lg font-semibold text-sky-800">
-                  {d.display === 'duplicate' ? '1|2' : i}
+                <div key={i} className={`grid h-14 w-20 place-items-center rounded border-2 text-lg font-semibold ${(disp === 'second' && i === 1) || (disp === 'first' && i === 2) ? 'border-slate-300 bg-slate-100 text-slate-300' : 'border-sky-600 bg-sky-100 text-sky-800'}`}>
+                  {disp === 'duplicate' ? '1|2' : i}
                 </div>
               ))}
             </div>
-            <div>
+            <label className="block">
               <div className="text-slate-500">{x.multi}</div>
-              <div className="mt-0.5 inline-block rounded border border-slate-400 px-2 py-1">{d.display === 'duplicate' ? x.duplicate : x.extend} ▾</div>
-            </div>
+              <select
+                value={disp}
+                onChange={(e) => {
+                  setDisp(e.target.value);
+                  act(`pc.display:${e.target.value}`);
+                }}
+                className="mt-0.5 rounded border border-slate-400 bg-white px-1.5 py-1"
+              >
+                <option value="duplicate">{x.duplicate}</option>
+                <option value="extend">{x.extend}</option>
+                <option value="first">{x.first}</option>
+                <option value="second">{x.second}</option>
+              </select>
+            </label>
           </>
         )}
       </div>
@@ -403,9 +551,25 @@ export function WindowsDesktop() {
   const [startOpen, setStartOpen] = useState(false);
   const [dismissed, setDismissed] = useState<number[]>([]);
   const [logonDismissed, setLogonDismissed] = useState(false);
+  const [toast, setToast] = useState<Line[] | null>(null);
+  const [narrow, setNarrow] = useState(false);
   const area = useRef<HTMLDivElement>(null);
   const drag = useRef<{ app: App; dx: number; dy: number } | null>(null);
+  useEffect(() => {
+    const el = area.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(([e]) => setNarrow(e.contentRect.width < 560));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [d?.power]);
   if (!d || !ticket) return null;
+
+  const dnsManual = d.net.mode === 'static' || faults.some((f) => f.type === 'setDns' && f.device === d.host);
+  const act: Act = (...actions) => {
+    let out: Line[] = [];
+    for (const a of actions) out = [...out, ...hd.doAction(a)];
+    setToast(out.length ? out : null);
+  };
 
   const topZ = Math.max(0, ...wins.map((w) => w.z));
   const open = (app: App) => {
@@ -437,7 +601,8 @@ export function WindowsDesktop() {
   const header = (
     <div className="absolute inset-x-0 top-0 z-[60] flex items-center justify-between gap-2 bg-black/55 px-2.5 py-1 text-[11px] text-slate-200 backdrop-blur">
       <span className="truncate">
-        {d.access === 'remote' ? '🖥️ ' + x.remote : '🚶 ' + x.desk}: <b>{d.hostname}</b> ({d.user === 'gosc' ? d.displayName : `FIRMA\\${d.user}`}){d.access === 'desk' && <span className="text-amber-300"> – {x.deskWhy}</span>}
+        {d.access === 'remote' ? <MonitorSmartphone size={12} className="mr-1 inline" /> : <Footprints size={12} className="mr-1 inline" />}
+        {d.access === 'remote' ? x.remote : x.desk}: <b>{d.hostname}</b> ({d.user === 'gosc' ? d.displayName : `FIRMA\\${d.user}`}){d.access === 'desk' && <span className="text-amber-300"> – {x.deskWhy}</span>}
       </span>
       <span className="hidden shrink-0 text-slate-400 sm:inline">{x.readOnly}</span>
     </div>
@@ -465,7 +630,9 @@ export function WindowsDesktop() {
       {d.logon && !logonDismissed ? (
         <div className="absolute inset-0 grid place-items-center bg-[#0b1533]/80 pt-6 backdrop-blur-sm">
           <div className="w-72 text-center text-white">
-            <div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-slate-300 text-2xl text-slate-600">👤</div>
+            <div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-slate-300 text-slate-600">
+              <User size={34} />
+            </div>
             <div className="mt-2 text-lg">{d.displayName}</div>
             <p className="mt-3 text-[13px] leading-relaxed">{lt(d.logon)}</p>
             <button onClick={() => setLogonDismissed(true)} className="mt-3 rounded bg-white/20 px-6 py-1 text-sm hover:bg-white/30">
@@ -500,8 +667,8 @@ export function WindowsDesktop() {
               <div
                 key={w.app}
                 onPointerDown={() => focus(w.app)}
-                className="absolute flex max-h-[calc(100%-3.5rem)] w-[min(520px,calc(100%-1rem))] flex-col overflow-hidden rounded-lg border border-slate-400 bg-slate-100 text-slate-800 shadow-2xl"
-                style={{ left: w.x, top: w.y + 24, zIndex: 10 + w.z }}
+                className="absolute flex max-h-[calc(100%-3.5rem)] w-[min(540px,calc(100%-1rem))] flex-col overflow-hidden rounded-lg border border-slate-400 bg-slate-100 text-slate-800 shadow-2xl"
+                style={narrow ? { left: 4, right: 4, width: 'auto', top: 28, bottom: 40, maxHeight: 'none', zIndex: 10 + w.z } : { left: w.x, top: w.y + 24, zIndex: 10 + w.z }}
               >
                 <div onPointerDown={(e) => onDown(e, w)} className="flex cursor-move items-center gap-2 bg-slate-200 px-2 py-1 text-[12px]">
                   <span className="h-4 w-4">{ICONS[w.app]}</span>
@@ -510,13 +677,13 @@ export function WindowsDesktop() {
                     —
                   </button>
                   <button aria-label="close" onPointerDown={(e) => e.stopPropagation()} onClick={() => setWins((ws) => ws.filter((v) => v.app !== w.app))} className="px-1.5 hover:bg-red-500 hover:text-white">
-                    ✕
+                    <XIcon size={13} />
                   </button>
                 </div>
                 <div className="scrollbar-thin min-h-0 overflow-auto">
-                  {w.app === 'explorer' && <Explorer d={d} x={x} />}
-                  {w.app === 'taskmgr' && <TaskMgr d={d} x={x} />}
-                  {w.app === 'settings' && <Settings d={d} x={x} />}
+                  {w.app === 'explorer' && <Explorer d={d} x={x} act={act} />}
+                  {w.app === 'taskmgr' && <TaskMgr d={d} x={x} act={act} />}
+                  {w.app === 'settings' && <Settings d={d} x={x} act={act} dnsManual={dnsManual} />}
                   {w.app === 'printers' && <Printers d={d} x={x} />}
                   {w.app === 'mail' && <Mail d={d} x={x} lt={lt} />}
                   {w.app === 'recycle' && <p className="bg-white p-4 text-[12px] text-slate-500">{x.empty}</p>}
@@ -527,12 +694,32 @@ export function WindowsDesktop() {
           {/* Powiadomienia */}
           <div className="absolute bottom-11 right-2 z-[55] w-[min(18rem,calc(100%-1rem))] space-y-1.5">
             <AnimatePresence>
+              {toast && (
+                <motion.div key="toast" role="status" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="rounded-lg border border-sky-500/60 bg-slate-900/95 p-2.5 text-[11.5px] leading-snug text-slate-100 shadow-xl">
+                  <div className="flex justify-between gap-2">
+                    <div className="space-y-0.5">
+                      {toast.map((l, i) => (
+                        <p key={i} className={l.tone === 'err' ? 'text-red-300' : l.tone === 'warn' ? 'text-amber-300' : l.tone === 'ok' ? 'text-emerald-300' : 'text-slate-300'}>
+                          {l.text}
+                        </p>
+                      ))}
+                    </div>
+                    <button aria-label="close" onClick={() => setToast(null)} className="text-slate-400 hover:text-white">
+                      <XIcon size={13} />
+                    </button>
+                  </div>
+                </motion.div>
+              )}
               {d.popups.map((p, i) =>
                 dismissed.includes(i) ? null : (
                   <motion.div key={i} initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }} className="rounded-lg border border-slate-500 bg-slate-800/95 p-2.5 text-[11.5px] leading-snug text-slate-100 shadow-xl">
                     <div className="flex justify-between gap-2">
-                      <span>⚠️ {lt(p)}</span>
-                      <button onClick={() => setDismissed((ds) => [...ds, i])} className="text-slate-400 hover:text-white">✕</button>
+                      <span className="flex gap-1.5">
+                        <TriangleAlert size={14} className="mt-px shrink-0 text-amber-400" /> {lt(p)}
+                      </span>
+                      <button aria-label="close" onClick={() => setDismissed((ds) => [...ds, i])} className="text-slate-400 hover:text-white">
+                        <XIcon size={13} />
+                      </button>
                     </div>
                   </motion.div>
                 ),
@@ -551,7 +738,9 @@ export function WindowsDesktop() {
                   </button>
                 ))}
               </div>
-              <div className="mt-2 border-t border-slate-600 pt-1.5 text-slate-300">👤 {d.displayName}</div>
+              <div className="mt-2 flex items-center gap-1.5 border-t border-slate-600 pt-1.5 text-slate-300">
+                <User size={13} /> {d.displayName}
+              </div>
             </div>
           )}
         </>
@@ -569,8 +758,8 @@ export function WindowsDesktop() {
             </button>
           ))}
         </div>
-        <span title={d.net.connected ? (d.net.internet ? x.connected : x.noInternet) : x.notConnected} className="text-sm">
-          {!d.net.connected ? '🚫' : d.net.internet ? (d.laptop ? '📶' : '🖧') : '⚠️'}
+        <span title={d.net.connected ? (d.net.internet ? x.connected : x.noInternet) : x.notConnected} className={!d.net.connected ? 'text-red-400' : d.net.internet ? 'text-slate-200' : 'text-amber-400'}>
+          {!d.net.connected ? <WifiOff size={14} /> : d.laptop ? <Wifi size={14} /> : <Cable size={14} />}
         </span>
         <span className="font-mono text-[11px] text-slate-200">{clock}</span>
       </div>
