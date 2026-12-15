@@ -31,7 +31,87 @@ function positional(args: string[], valued: string[] = []): string | undefined {
   return undefined;
 }
 
-const VALUED = ['identity', 'members', 'member', 'computername', 'path', 'targetpath', 'name', 'samaccountname', 'newpassword', 'credential', 'interfacealias', 'serveraddresses', 'ipaddress', 'prefixlength', 'defaultgateway', 'dhcp', 'accountname', 'accessright', 'target', 'lockoutthreshold', 'changepasswordatlogon', 'passwordneverexpires', 'givenname', 'surname', 'userprincipalname', 'accountpassword', 'enabled', 'domainname', 'logname', 'newest', 'port'];
+const VALUED = ['guid', 'identity', 'members', 'member', 'computername', 'path', 'targetpath', 'name', 'samaccountname', 'newpassword', 'credential', 'interfacealias', 'serveraddresses', 'ipaddress', 'prefixlength', 'defaultgateway', 'dhcp', 'accountname', 'accessright', 'target', 'lockoutthreshold', 'changepasswordatlogon', 'passwordneverexpires', 'givenname', 'surname', 'userprincipalname', 'accountpassword', 'enabled', 'domainname', 'logname', 'newest', 'port'];
+
+// ───────────────────────── zasady grupy (moduł GroupPolicy) ─────────────────────────
+const DOMAIN_DN = 'DC=firma,DC=local';
+/** Cel linku: „OU=Biuro,DC=firma,DC=local” → „OU=Biuro”, sama domena → „DC=firma,DC=local”. */
+function gpTarget(raw: string | undefined): string | undefined {
+  if (!raw) return undefined;
+  const ou = /^(OU=[^,]+)/i.exec(raw)?.[1];
+  if (ou) return ou;
+  return /^DC=firma,DC=local$/i.test(raw.replace(/\s+/g, '')) ? DOMAIN_DN : undefined;
+}
+function gpoNotFound(name: string): TermResult {
+  return { lines: [L(`Get-GPO : A GPO with the name "${name}" was not found in the firma.local domain.`, 'err')] };
+}
+const gpLink =
+  (kind: 'link' | 'unlink'): Command['run'] =>
+  (args, ctx) => {
+    const name = param(args, 'name') ?? param(args, 'guid') ?? '';
+    const target = gpTarget(param(args, 'target'));
+    const gpo = ctx.ad.gpos.find((g) => g.name.toLowerCase() === name.toLowerCase());
+    if (!gpo) return gpoNotFound(name);
+    if (!target) return { lines: [L(`${kind === 'link' ? 'New' : 'Remove'}-GPLink : The "Target" parameter must be an OU or domain distinguished name, e.g. "OU=Biuro,DC=firma,DC=local".`, 'err')] };
+    const linked = gpo.linkedTo.some((x) => x.toLowerCase() === target.toLowerCase());
+    if (kind === 'link' && linked) return { lines: [L(`New-GPLink : The GPO named "${gpo.name}" is already linked to a Scope of Management with Path "${target}".`, 'err')] };
+    if (kind === 'unlink' && !linked) return { lines: [L(`Remove-GPLink : The GPO named "${gpo.name}" is not linked to a Scope of Management with Path "${target}".`, 'err')] };
+    const out = [L(''), L(`GpoId       : {${guidOf(gpo.name)}}`), L(`DisplayName : ${gpo.name}`), L(`Enabled     : True`), L(`Enforced    : False`), L(`Target      : ${target === DOMAIN_DN ? DOMAIN_DN : `${target},${DOMAIN_DN}`}`), L(`Order       : 1`), L('')];
+    return { lines: kind === 'link' ? out : [], effects: { action: `gpo.${kind}:${gpo.name}:${target}` } };
+  };
+/** Stały „GUID” z nazwy – żeby wynik wyglądał jak prawdziwy i się nie zmieniał. */
+function guidOf(name: string) {
+  let h = 0x811c9dc5;
+  const hex: string[] = [];
+  for (let i = 0; i < 16; i++) {
+    h = Math.imul(h ^ name.charCodeAt(i % name.length) ^ i, 16777619) >>> 0;
+    hex.push((h & 0xff).toString(16).padStart(2, '0'));
+  }
+  const s = hex.join('').toUpperCase();
+  return `${s.slice(0, 8)}-${s.slice(8, 12)}-${s.slice(12, 16)}-${s.slice(16, 20)}-${s.slice(20, 32)}`;
+}
+const gpInheritance: Command['run'] = (args, ctx) => {
+  const raw = param(args, 'target') ?? positional(args, VALUED);
+  const target = gpTarget(raw);
+  if (!target || (target !== DOMAIN_DN && !ctx.ad.ous.some((o) => o.toLowerCase() === target.toLowerCase()))) {
+    return { lines: [L(`Get-GPInheritance : The container "${raw ?? ''}" does not exist.`, 'err')] };
+  }
+  const own = ctx.ad.gpos.filter((g) => g.linkedTo.some((x) => x.toLowerCase() === target.toLowerCase())).map((g) => g.name);
+  const domain = ctx.ad.gpos.filter((g) => g.linkedTo.includes(DOMAIN_DN)).map((g) => g.name);
+  const inherited = target === DOMAIN_DN ? own : [...own, ...domain.filter((d) => !own.includes(d))];
+  const name = target === DOMAIN_DN ? 'firma' : target.replace(/^OU=/i, '').toLowerCase();
+  return {
+    lines: [
+      L(''),
+      L(`Name                  : ${name}`),
+      L(`ContainerType         : ${target === DOMAIN_DN ? 'Domain' : 'OU'}`),
+      L(`Path                  : ${(target === DOMAIN_DN ? DOMAIN_DN : `${target},${DOMAIN_DN}`).toLowerCase()}`),
+      L('GpoInheritanceBlocked : No'),
+      L(`GpoLinks              : {${own.join(', ')}}`),
+      L(`InheritedGpoLinks     : {${inherited.join(', ')}}`),
+      L(''),
+    ],
+  };
+};
+const getGpo: Command['run'] = (args, ctx) => {
+  const all = flag(args, 'all');
+  const name = param(args, 'name') ?? positional(args, VALUED);
+  const list = all ? ctx.ad.gpos : ctx.ad.gpos.filter((g) => g.name.toLowerCase() === (name ?? '').toLowerCase());
+  if (!all && !name) return { lines: [L('Get-GPO : Specify -Name <GPO> or -All.', 'err')] };
+  if (!list.length) return gpoNotFound(name ?? '');
+  return {
+    lines: list.flatMap((g) => [
+      L(''),
+      L(`DisplayName      : ${g.name}`),
+      L('DomainName       : firma.local'),
+      L('Owner            : FIRMA\\Domain Admins'),
+      L(`Id               : ${guidOf(g.name).toLowerCase()}`),
+      L('GpoStatus        : AllSettingsEnabled'),
+      L(`Description      : ${g.settings[0]?.en ?? ''}`),
+      L(`Links            : ${g.linkedTo.join('; ') || '(none)'}`),
+    ]),
+  };
+};
 
 function adDown(ctx: TermCtx): TermResult | null {
   const dc = getDevice(ctx.topo, 'DC01');
@@ -291,7 +371,10 @@ export const adminCommands: Command[] = [
   },
   { names: ['grant-smbshareaccess'], usage: 'Grant-SmbShareAccess -Name <udział> -AccountName <konto>', scope: 'windows', run: (args) => ({ lines: [], effects: { action: `share.everyone:${param(args, 'name') ?? ''}` } }) },
   { names: ['set-addefaultdomainpasswordpolicy'], usage: 'Set-ADDefaultDomainPasswordPolicy -LockoutThreshold <n>', scope: 'windows', run: () => ({ lines: [], effects: { action: 'ad.nolockout' } }) },
-  { names: ['new-gplink'], usage: 'New-GPLink -Name <GPO> -Target "OU=…"', scope: 'windows', run: (args) => ({ lines: [], effects: { action: `gpo.link:${param(args, 'name') ?? ''}:${/^(OU=[^,]+)/i.exec(param(args, 'target') ?? '')?.[1] ?? ''}` } }) },
+  { names: ['new-gplink'], usage: 'New-GPLink -Name <GPO> -Target "OU=…"', scope: 'windows', run: gpLink('link') },
+  { names: ['remove-gplink'], usage: 'Remove-GPLink -Name <GPO> -Target "OU=…"', scope: 'windows', run: gpLink('unlink') },
+  { names: ['get-gpinheritance'], usage: 'Get-GPInheritance -Target "OU=…,DC=firma,DC=local"', scope: 'windows', run: gpInheritance },
+  { names: ['get-gpo'], usage: 'Get-GPO -All | -Name <GPO>', scope: 'windows', run: getGpo },
   { names: ['remove-computer', 'add-computer'], usage: 'Add-Computer -DomainName firma.local', scope: 'windows', run: (_a, ctx) => ({ lines: [L('WARNING: The changes will take effect after you restart the computer.', 'warn')], effects: { action: `pc.rejoin:${ctx.host}` } }) },
   { names: ['pnputil'], usage: 'pnputil /remove-device …', scope: 'windows', run: (_a, ctx) => ({ lines: [L('Microsoft PnP Utility'), L('Device removed successfully.', 'ok')], effects: { action: `pc.reinstallnic:${ctx.host}` } }) },
 ];

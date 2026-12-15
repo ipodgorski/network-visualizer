@@ -120,3 +120,19 @@ describe('terminal – nowe polecenia diagnostyczne', () => {
     expect(text(execute('netstat -an', withFaults('no-internet-apipa')))).not.toContain('10.10.10.10');
   });
 });
+
+describe('moduł GroupPolicy w PowerShellu', () => {
+  it('Get-GPInheritance pokazuje zasady podpięte do OU i odziedziczone z domeny', () => {
+    const ctx: TermCtx = { topo: deriveTopology(topology), ad: deriveAd(activeDirectory), host: 'PC-BIURO-01', user: 'jkowalska', session: { mapped: {} } };
+    const out = execute('Get-GPInheritance -Target "OU=Biuro,DC=firma,DC=local"', ctx).lines.map((l) => l.text).join('\n');
+    expect(out).toMatch(/GpoLinks\s+: \{GPO_Drukarki_Biuro\}/);
+    expect(out).toMatch(/InheritedGpoLinks\s+: \{GPO_Drukarki_Biuro, Default Domain Policy, GPO_Tapeta\}/);
+    const all = execute('Get-GPO -All', ctx).lines.map((l) => l.text).join('\n');
+    expect(all).toMatch(/DisplayName\s+: GPO_Blokada_USB/);
+    expect(execute('Get-GPO -Name Nieistniejace', ctx).lines[0].tone).toBe('err');
+    const rm = execute('Remove-GPLink -Name GPO_Drukarki_Biuro -Target "OU=Biuro,DC=firma,DC=local"', ctx);
+    expect(rm.effects?.action).toBe('gpo.unlink:GPO_Drukarki_Biuro:OU=Biuro');
+    expect(execute('New-GPLink -Name GPO_Drukarki_Biuro -Target "OU=Biuro,DC=firma,DC=local"', ctx).lines[0].tone).toBe('err');
+    expect(execute('New-GPLink -Name GPO_Tapeta -Target "OU=IT,DC=firma,DC=local"', ctx).effects?.action).toBe('gpo.link:GPO_Tapeta:OU=IT');
+  });
+});

@@ -165,6 +165,45 @@ describe('UI – praca nad zgłoszeniem', () => {
     expect(screen.getByLabelText(/zablokował konto/)).toBeTruthy();
   });
 
+  it('konsola AD: wejście do OU, właściwości konta → „Odblokuj konto”, a w GPMC zmiana ustawienia GPO zostaje w domenie', async () => {
+    openHelpDesk();
+    act(() => {
+      useHelpdesk.getState().openTicket('account-locked', 'lockout', 0, 'pnowak');
+      useHelpdesk.getState().setDiagnosis('v:lockout');
+      useHelpdesk.getState().verifyIdentity();
+      useHelpdesk.getState().setConsoleTab('aduc');
+    });
+    const console = await screen.findByRole('region', { name: 'Użytkownicy i komputery Active Directory' });
+    // Na start widać domenę – trzeba wejść do jednostki „Biuro”
+    expect(within(console).queryByText('Piotr Nowak')).toBeNull();
+    fireEvent.click(within(console).getByRole('treeitem', { name: /Biuro/ }));
+    const row = within(console).getByText('Piotr Nowak').closest('tr')!;
+    expect(within(row).getByText('zablokowane')).toBeTruthy();
+    // Prawy przycisk: menu czynności
+    fireEvent.contextMenu(row);
+    expect(within(console).getByRole('menuitem', { name: /Resetuj hasło/ })).toBeTruthy();
+    fireEvent.click(within(console).getByRole('menuitem', { name: /Właściwości/ }));
+    const props = within(console).getByRole('dialog', { name: /Właściwości: Piotr Nowak/ });
+    fireEvent.click(within(props).getByRole('tab', { name: 'Konto' }));
+    fireEvent.click(within(props).getByLabelText(/Odblokuj konto/));
+    fireEvent.click(within(props).getByRole('button', { name: 'OK' }));
+    expect(useHelpdesk.getState().lastFeedback).toMatchObject({ fixId: 'unlock', ok: true });
+    expect(within(console).getByRole('status').textContent).toMatch(/Czy pomogła/);
+
+    // GPMC: wyłączenie blokady USB to zmiana dla całej firmy – zostaje w domenie
+    fireEvent.click(within(console).getByRole('tab', { name: /Zasady grupy/ }));
+    const gpmc = await screen.findByRole('region', { name: 'Zarządzanie zasadami grupy' });
+    fireEvent.click(within(gpmc).getAllByRole('treeitem', { name: 'GPO_Blokada_USB' })[0]);
+    fireEvent.click(within(gpmc).getByRole('button', { name: 'Edytuj…' }));
+    const editor = within(gpmc).getByRole('dialog', { name: /Edytor zarządzania zasadami grupy – GPO_Blokada_USB/ });
+    fireEvent.click(within(editor).getByRole('treeitem', { name: /Dostęp do magazynu wymiennego/ }));
+    fireEvent.click(within(editor).getByText(/Wszystkie klasy magazynu wymiennego/));
+    const pol = within(gpmc).getAllByRole('dialog').at(-1)!;
+    fireEvent.click(within(pol).getByLabelText('Wyłączone'));
+    fireEvent.click(within(pol).getByRole('button', { name: 'OK' }));
+    expect(useHelpdesk.getState().sessionFaults).toContainEqual({ type: 'gpoSet', gpo: 'GPO_Blokada_USB', key: 'usbDeny', state: 'disabled' });
+  });
+
   it('polecenie z objaśnieniem dopisuje wyjaśnienie po polsku', async () => {
     openHelpDesk();
     act(() => useHelpdesk.getState().openTicket('account-locked', 'lockout', 0, 'pnowak'));

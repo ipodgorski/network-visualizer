@@ -78,6 +78,8 @@ export function describeAction(action: string): LocalizedText {
     case 'pc.reinstallnic': return T(`${a}: sterownik karty sieciowej`, `${a}: network driver reinstalled`);
     case 'share.everyone': return T(`Udział ${a}: Everyone – pełna kontrola`, `Share ${a}: Everyone full control`);
     case 'gpo.link': return T(`GPO ${p[0]} podpięte do ${p[1]}`, `GPO ${p[0]} linked to ${p[1]}`);
+    case 'gpo.unlink': return T(`GPO ${p[0]} odpięte od ${p[1]}`, `GPO ${p[0]} unlinked from ${p[1]}`);
+    case 'gpo.set': return T(`GPO ${p[0]}: ${p[1]} = ${p[2]}${p[3] !== undefined ? ` (${p[3]})` : ''}`, `GPO ${p[0]}: ${p[1]} = ${p[2]}${p[3] !== undefined ? ` (${p[3]})` : ''}`);
     case 'sw.vlan': return T(`${p[0]} ${p[1]}: VLAN ${p[2]}`, `${p[0]} ${p[1]}: VLAN ${p[2]}`);
     case 'sw.noshut': return T(`${p[0]} ${p[1]}: no shutdown`, `${p[0]} ${p[1]}: no shutdown`);
     case 'sw.helper': return T(`${p[0]} ${p[1]}: ip helper-address ${p[2]}`, `${p[0]} ${p[1]}: ip helper-address ${p[2]}`);

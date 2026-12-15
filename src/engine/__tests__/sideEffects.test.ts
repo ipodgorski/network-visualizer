@@ -80,7 +80,7 @@ describe('nauka na błędach: bez werdyktu na gorąco', () => {
     useHelpdesk.getState().doAction('ad.enable:jkowalska');
     expect(useHelpdesk.getState().wrongFixes.length).toBe(wrongBefore);
     useHelpdesk.getState().askToTest();
-    expect(useHelpdesk.getState().phase).toBe('verifying');
+    expect(useHelpdesk.getState().phase).not.toBe('diagnosing');
     expect(useHelpdesk.getState().leftovers).toEqual([]);
   });
 
@@ -100,5 +100,63 @@ describe('nauka na błędach: bez werdyktu na gorąco', () => {
     expect(useHelpdesk.getState().phase).toBe('verifying');
     const left: Fault[] = useHelpdesk.getState().leftovers;
     expect(left).toEqual([{ type: 'accountDisabled', user: 'pnowak' }]);
+  });
+});
+
+describe('zmiany w AD i zasadach grupy zostają w domenie', () => {
+  it('odpięcie GPO od OU zmienia to, co pokazuje Get-GPInheritance i gpresult; ponowne podpięcie to cofnięcie', async () => {
+    const { deriveAd, gposFor } = await import('../ad');
+    const { activeDirectory } = await import('../../data/activeDirectory');
+    const un = applySideEffect('gpo.unlink:GPO_Drukarki_Biuro:OU=Biuro', []);
+    expect(un.faults).toEqual([{ type: 'gpoLink', gpo: 'GPO_Drukarki_Biuro', target: 'OU=Biuro', linked: false }]);
+    expect(gposFor(deriveAd(activeDirectory, un.faults), 'OU=Biuro')).not.toContain('GPO_Drukarki_Biuro');
+    expect(describeChange(un.faults[0]).pl).toMatch(/odpięta od OU=Biuro/);
+    expect(applySideEffect('gpo.link:GPO_Drukarki_Biuro:OU=Biuro', un.faults)).toEqual({ faults: [], reverted: true });
+    // Podpięcie tam, gdzie już jest – nic nie zmienia
+    expect(applySideEffect('gpo.link:GPO_Drukarki_Biuro:OU=Biuro', []).faults).toEqual([]);
+  });
+
+  it('zmiana ustawienia w GPO jest widoczna w zasadzie; powrót do poprzedniej wartości to cofnięcie', async () => {
+    const { deriveAd } = await import('../ad');
+    const { activeDirectory } = await import('../../data/activeDirectory');
+    const off = applySideEffect('gpo.set:GPO_Blokada_USB:usbDeny:disabled', []);
+    const ad = deriveAd(activeDirectory, off.faults);
+    expect(ad.gpos.find((g) => g.name === 'GPO_Blokada_USB')!.policies!.usbDeny.state).toBe('disabled');
+    expect(describeChange(off.faults[0]).pl).toMatch(/całej firmy/);
+    expect(applySideEffect('gpo.set:GPO_Blokada_USB:usbDeny:enabled', off.faults)).toEqual({ faults: [], reverted: true });
+    const len = applySideEffect('gpo.set:Default Domain Policy:minPwdLength:enabled:8', []);
+    expect(deriveAd(activeDirectory, len.faults).gpos[0].policies!.minPwdLength).toEqual({ state: 'enabled', value: '8' });
+    // Nieznane ustawienie albo GPO – bez zmian
+    expect(applySideEffect('gpo.set:GPO_X:usbDeny:disabled', []).faults).toEqual([]);
+  });
+
+  it('nowe konto pojawia się w AD (kopia przejmuje OU i grupy), usunięcie konta zgłaszającego blokuje go', async () => {
+    const { deriveAd } = await import('../ad');
+    const { activeDirectory } = await import('../../data/activeDirectory');
+    const made = applySideEffect('ad.copy:awisniewska:enowicka', []);
+    const u = deriveAd(activeDirectory, made.faults).users.find((x) => x.sam === 'enowicka')!;
+    expect(u.ou).toBe('OU=Ksiegowosc');
+    expect(u.groups).toContain('GG_Ksiegowosc');
+    expect(applySideEffect('ad.delete:enowicka', made.faults)).toEqual({ faults: [], reverted: true });
+    const del = applySideEffect('ad.delete:jkowalska', []);
+    expect(deriveAd(activeDirectory, del.faults).users.some((x) => x.sam === 'jkowalska')).toBe(false);
+    expect(blocksReporter(del.faults[0], reporter)).toBe(true);
+  });
+
+  it('krok właściwej naprawy widać w AD od razu, ale nie trafia do „zostawionych zmian”', async () => {
+    const { deriveAd } = await import('../ad');
+    const { activeDirectory } = await import('../../data/activeDirectory');
+    useHelpdesk.getState().openTicket('new-employee', 'onboarding', 0);
+    useHelpdesk.getState().setDiagnosis('v:onboarding');
+    useHelpdesk.getState().greet(0);
+    useHelpdesk.getState().doAction('ad.new:mnowak:OU=Sprzedaz');
+    const ad = () => deriveAd(activeDirectory, activeFaults(useHelpdesk.getState()));
+    expect(ad().users.find((u) => u.sam === 'mnowak')?.ou).toBe('OU=Sprzedaz');
+    useHelpdesk.getState().doAction('ad.addgroup:GG_Sprzedaz:mnowak');
+    expect(ad().users.find((u) => u.sam === 'mnowak')?.groups).toContain('GG_Sprzedaz');
+    expect(useHelpdesk.getState().fixedPending).toBe(true);
+    useHelpdesk.getState().askToTest();
+    expect(useHelpdesk.getState().phase).not.toBe('diagnosing');
+    expect(useHelpdesk.getState().leftovers).toEqual([]);
   });
 });

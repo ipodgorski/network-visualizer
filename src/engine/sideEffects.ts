@@ -5,8 +5,18 @@
  * ta zmiana naprawdę zostaje w systemie: widać ją w terminalu, konsoli AD i na mapie,
  * a użytkownik przy próbie mówi, co się stało. Dzięki temu uczysz się na błędach, a nie z komunikatu „źle”.
  */
+import { activeDirectory as baseAd } from '../data/activeDirectory';
+import { policyByKey } from '../data/gpoCatalog';
 import { topology as baseTopology } from '../data/topology';
 import type { DeviceId, Fault, LocalizedText, VlanId } from '../types';
+
+/**
+ * Zmiany, które są częścią właściwej naprawy (np. dodanie do grupy, która była potrzebna).
+ * Widać je w narzędziach, ale nie psują niczego i nie trafiają do „zostawionych zmian”.
+ */
+const INTENDED = new WeakSet<Fault>();
+export const markIntended = (f: Fault) => INTENDED.add(f);
+export const isIntended = (f: Fault) => INTENDED.has(f);
 
 const t = (pl: string, en: string): LocalizedText => ({ pl, en });
 
@@ -74,6 +84,40 @@ export function applySideEffect(action: string, faults: Fault[]): EffectResult {
       if (base !== undefined && String(base) === vlan) return { faults: rest, reverted: removed };
       return { faults: [...rest, { type: 'wrongAccessVlan', device, iface, vlan: Number(vlan) as VlanId }], reverted: false };
     }
+    case 'ad.new':
+    case 'ad.copy': {
+      const [a, b] = p;
+      const user = kind === 'ad.new' ? a : b;
+      const back = without((f) => f.type === 'adDeleteUser' && sameUser(f.user, user));
+      if (back.removed) return { faults: back.rest, reverted: true };
+      return { faults: [...faults, kind === 'ad.new' ? { type: 'adNewUser', user, ou: b } : { type: 'adNewUser', user, ou: '', copyOf: a }], reverted: false };
+    }
+    case 'ad.delete': {
+      const created = without((f) => f.type === 'adNewUser' && sameUser(f.user, p[0]));
+      if (created.removed) return { faults: created.rest, reverted: true };
+      return { faults: [...faults, { type: 'adDeleteUser', user: p[0] }], reverted: false };
+    }
+    case 'gpo.link':
+    case 'gpo.unlink': {
+      const [gpo, target] = p;
+      const linked = kind === 'gpo.link';
+      const { rest, removed } = without((f) => f.type === 'gpoLink' && f.gpo.toLowerCase() === gpo.toLowerCase() && f.target.toLowerCase() === (target ?? '').toLowerCase());
+      const base = baseAd.gpos.find((g) => g.name.toLowerCase() === gpo.toLowerCase());
+      if (!base || !target) return { faults, reverted: false };
+      const inBase = base.linkedTo.some((x) => x.toLowerCase() === target.toLowerCase());
+      if (inBase === linked) return { faults: rest, reverted: removed };
+      return { faults: [...rest, { type: 'gpoLink', gpo: base.name, target, linked }], reverted: false };
+    }
+    case 'gpo.set': {
+      const [gpo, key, state, value] = p;
+      const base = baseAd.gpos.find((g) => g.name.toLowerCase() === gpo.toLowerCase());
+      if (!base || !policyByKey(key) || !['enabled', 'disabled', 'notConfigured'].includes(state)) return { faults, reverted: false };
+      const { rest, removed } = without((f) => f.type === 'gpoSet' && f.gpo === base.name && f.key === key);
+      const was = base.policies?.[key];
+      const same = state === 'notConfigured' ? !was : was?.state === state && (value === undefined || was.value === value);
+      if (same) return { faults: rest, reverted: removed };
+      return { faults: [...rest, { type: 'gpoSet', gpo: base.name, key, state: state as 'enabled' | 'disabled' | 'notConfigured', ...(value !== undefined ? { value } : {}) }], reverted: false };
+    }
     default:
       return { faults, reverted: false };
   }
@@ -88,7 +132,9 @@ function deviceOnPort(device: DeviceId, iface: string): DeviceId | undefined {
 
 /** Czy zmiana w sesji psuje coś zgłaszającemu (wtedy przy próbie dalej nie działa). */
 export function blocksReporter(f: Fault, reporter: { user: string; device: DeviceId }): boolean {
+  if (isIntended(f)) return false;
   switch (f.type) {
+    case 'adDeleteUser':
     case 'accountDisabled':
     case 'removeFromGroup':
     case 'moveUser':
@@ -107,6 +153,8 @@ export function blocksReporter(f: Fault, reporter: { user: string; device: Devic
 /** Co mówi użytkownik, gdy Twoja zmiana coś mu zepsuła. */
 export function userReaction(f: Fault): LocalizedText | null {
   switch (f.type) {
+    case 'adDeleteUser':
+      return t('Teraz pisze, że takie konto w ogóle nie istnieje!', 'Now it says the account does not exist at all!');
     case 'accountDisabled':
       return t('Teraz wyskakuje, że moje konto jest wyłączone!', 'Now it says my account is disabled!');
     case 'removeFromGroup':
@@ -141,6 +189,20 @@ export function describeChange(f: Fault): LocalizedText {
       return t(`${f.device} ${f.iface}: port przestawiony do VLAN ${f.vlan}`, `${f.device} ${f.iface}: port moved to VLAN ${f.vlan}`);
     case 'noIp':
       return t(`${f.device}: bez adresu IP (ipconfig /release bez /renew)`, `${f.device}: no IP address (ipconfig /release without /renew)`);
+    case 'adNewUser':
+      return t(`utworzono konto ${f.user} – niepotrzebne konto to furtka dla atakującego`, `created account ${f.user} – an unneeded account is a door for attackers`);
+    case 'adDeleteUser':
+      return t(`usunięto konto ${f.user} – tego nie da się cofnąć zwykłym „Włącz”`, `deleted account ${f.user} – a simple "Enable" cannot undo this`);
+    case 'gpoLink':
+      return f.linked
+        ? t(`zasada ${f.gpo} podpięta do ${f.target} – działa teraz na wszystkich w tej jednostce`, `policy ${f.gpo} linked to ${f.target} – it now applies to everyone there`)
+        : t(`zasada ${f.gpo} odpięta od ${f.target} – przestała działać na wszystkich w tej jednostce`, `policy ${f.gpo} unlinked from ${f.target} – it stopped applying to everyone there`);
+    case 'gpoSet': {
+      const name = policyByKey(f.key)?.name ?? t(f.key, f.key);
+      const st = { enabled: t('Włączone', 'Enabled'), disabled: t('Wyłączone', 'Disabled'), notConfigured: t('Nie skonfigurowano', 'Not configured') }[f.state];
+      const v = f.value !== undefined ? ` (${f.value})` : '';
+      return t(`${f.gpo}: „${name.pl}” → ${st.pl}${v} – zmiana dla całej firmy przy jednym zgłoszeniu`, `${f.gpo}: "${name.en}" → ${st.en}${v} – a company-wide change for one ticket`);
+    }
     default:
       return t(f.type, f.type);
   }

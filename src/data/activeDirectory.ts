@@ -31,11 +31,11 @@ export const activeDirectory: ActiveDirectory = {
     { sam: 'ejankowska', displayName: 'Ewa Jankowska', ou: 'OU=Sprzedaz', groups: ['Domain Users', 'GG_Sprzedaz'], enabled: true, lockedOut: false, badPwdCount: 0 },
   ],
   gpos: [
-    { name: 'Default Domain Policy', linkedTo: ['DC=firma,DC=local'], settings: [{ pl: 'Hasło min. 12 znaków, złożoność, blokada po 5 błędach na 15 min', en: 'Password min. 12 chars, complexity, lockout after 5 failures for 15 min' }] },
-    { name: 'GPO_Tapeta', linkedTo: ['DC=firma,DC=local'], settings: [{ pl: 'Firmowa tapeta z \\\\firma.local\\NETLOGON', en: 'Corporate wallpaper from \\\\firma.local\\NETLOGON' }] },
-    { name: 'GPO_Mapowanie_Dyskow', linkedTo: ['OU=Ksiegowosc'], settings: [{ pl: 'K: → \\\\FS01\\Ksiegowosc (Item-level targeting: GG_Ksiegowosc)', en: 'K: → \\\\FS01\\Ksiegowosc (item-level targeting: GG_Ksiegowosc)' }] },
-    { name: 'GPO_Drukarki_Biuro', linkedTo: ['OU=Biuro'], settings: [{ pl: 'Drukarka \\\\FS01\\PRN-BIURO (Item-level targeting: GG_Biuro)', en: 'Printer \\\\FS01\\PRN-BIURO (item-level targeting: GG_Biuro)' }] },
-    { name: 'GPO_Blokada_USB', linkedTo: ['OU=Komputery'], settings: [{ pl: 'Odmowa dostępu do wszystkich nośników wymiennych', en: 'Deny access to all removable storage' }] },
+    { name: 'Default Domain Policy', linkedTo: ['DC=firma,DC=local'], settings: [{ pl: 'Hasło min. 12 znaków, złożoność, blokada po 5 błędach na 15 min', en: 'Password min. 12 chars, complexity, lockout after 5 failures for 15 min' }], policies: { minPwdLength: { state: 'enabled', value: '12' }, pwdComplexity: { state: 'enabled' }, lockoutThreshold: { state: 'enabled', value: '5' }, lockoutDuration: { state: 'enabled', value: '15' } } },
+    { name: 'GPO_Tapeta', linkedTo: ['DC=firma,DC=local'], settings: [{ pl: 'Firmowa tapeta z \\\\firma.local\\NETLOGON', en: 'Corporate wallpaper from \\\\firma.local\\NETLOGON' }], policies: { wallpaper: { state: 'enabled', value: '\\\\firma.local\\NETLOGON\\tapeta.jpg' } } },
+    { name: 'GPO_Mapowanie_Dyskow', linkedTo: ['OU=Ksiegowosc'], settings: [{ pl: 'K: → \\\\FS01\\Ksiegowosc (Item-level targeting: GG_Ksiegowosc)', en: 'K: → \\\\FS01\\Ksiegowosc (item-level targeting: GG_Ksiegowosc)' }], policies: { driveK: { state: 'enabled' } } },
+    { name: 'GPO_Drukarki_Biuro', linkedTo: ['OU=Biuro'], settings: [{ pl: 'Drukarka \\\\FS01\\PRN-BIURO (Item-level targeting: GG_Biuro)', en: 'Printer \\\\FS01\\PRN-BIURO (item-level targeting: GG_Biuro)' }], policies: { printerBiuro: { state: 'enabled' } } },
+    { name: 'GPO_Blokada_USB', linkedTo: ['OU=Komputery'], settings: [{ pl: 'Odmowa dostępu do wszystkich nośników wymiennych', en: 'Deny access to all removable storage' }], policies: { usbDeny: { state: 'enabled' } } },
   ],
   shares: [
     { unc: '\\\\FS01\\Biuro', server: 'FS01', driveLetter: 'B:', ntfs: [{ principal: 'GG_Biuro', rights: 'Modify' }] },

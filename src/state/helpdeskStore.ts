@@ -18,7 +18,7 @@ import { useHistory } from './historyStore';
 import { useShift } from './shiftStore';
 import { loadJson, pickWeighted, saveJson } from './ticketPick';
 import { describeAction, isPartOfFix, matchFixes, sameAction } from '../engine/actions';
-import { applySideEffect, blocksReporter, userReaction } from '../engine/sideEffects';
+import { applySideEffect, blocksReporter, isIntended, markIntended, userReaction } from '../engine/sideEffects';
 import { notePenalty, noteScore } from '../engine/notes';
 import { castTicket, pickCast } from '../engine/cast';
 import { helpFor } from '../data/cmdHelp';
@@ -297,9 +297,9 @@ export const useHelpdesk = create<HelpdeskState>((set, get) => {
     const changed: Line[] = [{ text: en ? `✎ Changed: ${describeAction(action).en}. Did it help? Check it yourself or ask the user to try (Call panel).` : `✎ Zmiana: ${describeAction(action).pl}. Czy pomogła? Sprawdź sam albo poproś użytkownika, żeby spróbował (panel „Rozmowa”).`, tone: 'muted' }];
     // Zmiana, która nie jest częścią właściwej naprawy, naprawdę zostaje w systemie (zły DNS, wyłączone konto, inny VLAN…)
     const ofCorrect = !!correct?.actions?.some((set) => set.some((a) => sameAction(a, action)));
-    const raw = applySideEffect(action, s.sessionFaults);
-    // Krok właściwej naprawy niczego nie psuje, ale może cofnąć wcześniejszą pomyłkę (np. DNS z powrotem automatycznie)
-    const effect = ofCorrect ? { faults: raw.faults.filter((f) => s.sessionFaults.includes(f)), reverted: raw.reverted } : raw;
+    const effect = applySideEffect(action, s.sessionFaults);
+    // Krok właściwej naprawy też widać w narzędziach (np. nowe konto, dodana grupa), ale niczego nie psuje
+    if (ofCorrect) for (const f of effect.faults) if (!s.sessionFaults.includes(f)) markIntended(f);
     if (!fixes.length || stepOfCorrect) {
       const partial = isPartOfFix(t, action);
       const dup = s.actionsDone.some((a) => sameAction(a, action));
@@ -404,7 +404,7 @@ export const useHelpdesk = create<HelpdeskState>((set, get) => {
     const blocking = s.sessionFaults.filter((f) => blocksReporter(f, t.reporter));
     const chat = [...s.chat, { from: 'tech' as const, text: ASK_TEST }];
     if (s.fixedPending && !blocking.length) {
-      set({ chat: [...chat, { from: 'user', text: IT_WORKS }], awaitingTest: false, leftovers: s.sessionFaults.filter((f) => f.type !== 'noIp') });
+      set({ chat: [...chat, { from: 'user', text: IT_WORKS }], awaitingTest: false, leftovers: s.sessionFaults.filter((f) => f.type !== 'noIp' && !isIntended(f)) });
       get().applyFix(v.correctFix);
       return;
     }

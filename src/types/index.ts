@@ -190,10 +190,18 @@ export interface AdUser {
   passwordExpired?: boolean;
 }
 
+export type PolicyStateName = 'enabled' | 'disabled';
+export interface PolicyState {
+  state: PolicyStateName;
+  value?: string;
+}
+
 export interface Gpo {
   name: string;
   linkedTo: string[];
   settings: LocalizedText[];
+  /** Skonfigurowane ustawienia z katalogu (data/gpoCatalog.ts); brak klucza = „Nie skonfigurowano”. */
+  policies?: Record<string, PolicyState>;
 }
 
 export interface Share {
@@ -323,6 +331,12 @@ export type Fault =
   | { type: 'removeHelper'; device: DeviceId; iface: string }
   | { type: 'removeFromGroup'; user: string; group: string }
   | { type: 'addToGroup'; user: string; group: string }
+  // --- zmiany w zasadach grupy (GPMC) ---
+  | { type: 'gpoLink'; gpo: string; target: string; linked: boolean }
+  | { type: 'gpoSet'; gpo: string; key: string; state: PolicyStateName | 'notConfigured'; value?: string }
+  // --- obiekty utworzone / usunięte w AD ---
+  | { type: 'adNewUser'; user: string; ou: string; copyOf?: string }
+  | { type: 'adDeleteUser'; user: string }
   | { type: 'lockout'; user: string }
   | { type: 'wrongAccessVlan'; device: DeviceId; iface: string; vlan: VlanId }
   | { type: 'errDisabled'; device: DeviceId; iface: string }
