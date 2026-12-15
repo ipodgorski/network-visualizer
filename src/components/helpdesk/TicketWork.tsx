@@ -5,7 +5,8 @@
  */
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowLeft, ArrowUpRight, BookOpen, CheckCircle2, Circle, ClipboardList, Hand, Keyboard, Lightbulb, ListChecks, MapPin, NotebookPen, Search, Stethoscope, Timer as TimerIcon, Wrench } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useUi } from '../../state/uiStore';
 import { ESCALATION_TARGETS } from '../../data/workflow';
 import { NOTE_PARTS, noteParts, noteTemplate } from '../../engine/notes';
 import { useT } from '../../i18n/useT';
@@ -76,8 +77,22 @@ function Diagnosis() {
   const ticket = getTicket(hd.ticketId)!;
   const [choice, setChoice] = useState<string | null>(hd.diagnosis);
   const [editing, setEditing] = useState(!hd.diagnosis);
+  // Próba zmiany bez diagnozy: przewiń do panelu i mignij nim, żeby było jasne, czego brakuje
+  const ref = useRef<HTMLDivElement>(null);
+  const nudge = hd.diagNudge;
+  const [seen, setSeen] = useState(nudge);
+  const flash = nudge !== seen;
+  useEffect(() => {
+    if (!flash) return;
+    // Telefon: panel zgłoszenia i narzędzia są na osobnych kartach – przełącz na zgłoszenie
+    if (window.matchMedia?.('(max-width: 1023px)').matches) useUi.getState().setMobilePane('ticket');
+    ref.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+    const id = setTimeout(() => setSeen(nudge), 1800);
+    return () => clearTimeout(id);
+  }, [flash, nudge]);
   return (
-    <Section icon={Stethoscope} title={x.diagnosis} tone={hd.diagnosis ? 'default' : 'accent'} right={hd.diagnosis && !editing ? <Pill className="border-emerald-400/40 text-emerald-300"><CheckCircle2 size={11} /> {x.saved}</Pill> : null}>
+    <div ref={ref} className={`rounded-xl transition-shadow ${flash ? 'ring-2 ring-amber-300' : ''}`}>
+    <Section icon={Stethoscope} title={x.diagnosis} tone={flash ? 'warn' : hd.diagnosis ? 'default' : 'accent'} right={hd.diagnosis && !editing ? <Pill className="border-emerald-400/40 text-emerald-300"><CheckCircle2 size={11} /> {x.saved}</Pill> : null}>
       {editing ? (
         <div className="space-y-1.5">
           <p className="text-[11px] text-slate-400">{x.diagHint}</p>
@@ -108,6 +123,7 @@ function Diagnosis() {
         </div>
       )}
     </Section>
+    </div>
   );
 }
 

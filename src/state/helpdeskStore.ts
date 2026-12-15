@@ -102,6 +102,8 @@ interface HelpdeskState {
   easyMode: boolean;
   /** Wynik ostatniej akcji / naprawy (pokazywany w panelu). */
   lastMessage: Line[] | null;
+  /** Rośnie, gdy ktoś próbuje coś zmienić bez diagnozy – panel „Diagnoza” wtedy się podświetla. */
+  diagNudge: number;
 
   setConsoleTab: (t: ConsoleTab) => void;
   greet: (i: number) => void;
@@ -252,7 +254,12 @@ export const useHelpdesk = create<HelpdeskState>((set, get) => {
           : { text: en ? `(Simulator) ${describeAction(action).en} – this does not affect the problem in the ticket.` : `(Symulator) ${describeAction(action).pl} – to nie ma związku z problemem ze zgłoszenia.`, tone: 'muted' },
       ];
     }
-    if (!s.diagnosis) return [{ text: en ? 'Simulator: before changing anything, save your diagnosis in the "Diagnosis" panel (what is the cause?).' : 'Symulator: zanim coś zmienisz, zapisz diagnozę w panelu „Diagnoza” (co jest przyczyną?).', tone: 'warn' }];
+    if (!s.diagnosis) {
+      set({ diagNudge: s.diagNudge + 1 });
+      return [
+        { text: en ? '⚠ Nothing was changed yet: first save your diagnosis. In the "Diagnosis" panel on the left pick the cause and click "Save diagnosis", then run the command again.' : '⚠ Jeszcze nic nie zmieniono: najpierw zapisz diagnozę. W panelu „Diagnoza” po lewej wybierz przyczynę i kliknij „Zapisz diagnozę”, potem wpisz polecenie jeszcze raz.', tone: 'warn' },
+      ];
+    }
     set({ actionsDone: done });
     const fix = fixes.find((f) => f.id === v.correctFix) ?? fixes[0];
     return get().tryFix(fix.id);
@@ -348,6 +355,7 @@ export const useHelpdesk = create<HelpdeskState>((set, get) => {
   mistakes: [],
   easyMode: false,
   lastMessage: null,
+  diagNudge: 0,
   asked: [],
   checked: [],
   consoleTab: 'terminal',
@@ -581,11 +589,16 @@ export const useHelpdesk = create<HelpdeskState>((set, get) => {
       sessionFaults,
     });
     if (e.action) {
+      const nudgeBefore = get().diagNudge;
       const extra = get().doAction(e.action);
+      // Zablokowane (brak diagnozy): „Ok.” polecenia byłoby mylące – zostaje tylko ostrzeżenie
+      const gated = get().diagNudge > nudgeBefore;
       if (extra.length) {
         const term = get().term;
         const last = term.at(-1);
-        if (last) set({ term: [...term.slice(0, -1), { ...last, lines: [...last.lines, ...extra] }] });
+        const own = gated ? [] : last ? last.lines.slice(0, last.lines.length - explainLines.length) : [];
+        // Wynik zmiany (np. „najpierw diagnoza”) ważniejszy niż objaśnienie polecenia – idzie przed nim
+        if (last) set({ term: [...term.slice(0, -1), { ...last, lines: [...own, ...extra, ...explainLines] }] });
       }
     }
   },

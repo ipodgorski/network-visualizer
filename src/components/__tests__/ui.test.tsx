@@ -68,7 +68,14 @@ describe('UI – praca nad zgłoszeniem', () => {
     await consoleReady();
 
     type('Unlock-ADAccount pnowak');
-    expect(screen.getAllByText(/zanim coś zmienisz, zapisz diagnozę/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Jeszcze nic nie zmieniono: najpierw zapisz diagnozę/).length).toBeGreaterThan(0);
+    expect(useHelpdesk.getState().diagNudge).toBe(1); // panel „Diagnoza” miga
+    // Ostrzeżenie stoi przed objaśnieniem polecenia, a nie gdzieś pod nim
+    const lines = useHelpdesk.getState().term.at(-1)!.lines.map((l) => l.text);
+    const warn = lines.findIndex((l) => l.startsWith('⚠'));
+    const info = lines.findIndex((l) => l.startsWith('ℹ'));
+    expect(warn).toBeGreaterThanOrEqual(0);
+    if (info >= 0) expect(warn).toBeLessThan(info);
     expect(useHelpdesk.getState().phase).toBe('diagnosing');
 
     fireEvent.click(screen.getByLabelText(/zablokował konto/));
