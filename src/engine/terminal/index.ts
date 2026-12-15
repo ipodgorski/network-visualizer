@@ -8,6 +8,7 @@ import { configLine, iosCommands, SSH_TARGETS } from './ios';
 import { helpFor } from '../../data/cmdHelp';
 import type { Command, Line, TermCtx, TermResult } from './types';
 import { windowsCommands } from './windows';
+import { extraCommands } from './extra';
 
 export * from './types';
 
@@ -31,14 +32,14 @@ export function prompt(ctx: TermCtx): string {
   return `PS C:\\Users\\${ctx.user}>`;
 }
 
-export const allCommands: Command[] = [...windowsCommands, ...adminCommands, ...iosCommands];
-const winCmds = [...windowsCommands, ...adminCommands];
+export const allCommands: Command[] = [...windowsCommands, ...extraCommands, ...adminCommands, ...iosCommands];
+const winCmds = [...windowsCommands, ...extraCommands, ...adminCommands];
 
 /** Nazwy poleceń do podpowiedzi (Tab). */
 export function completions(ctx: TermCtx): string[] {
   if (ctx.session.ssh && ctx.session.cfg) return ['interface ', 'switchport access vlan ', 'shutdown', 'no shutdown', 'ip helper-address 10.10.10.10', 'switchport trunk allowed vlan add ', 'exit', 'end'];
   if (ctx.session.ssh) return ['configure terminal', 'show interfaces status', 'show vlan brief', 'show running-config interface ', 'show logging', 'show ip interface brief', 'show interfaces trunk', 'show access-lists', 'exit'];
-  return ['Unlock-ADAccount ', 'Enable-ADAccount ', 'Set-ADAccountPassword ', 'Add-ADGroupMember ', 'Move-ADObject ', 'New-ADUser ', 'Start-Service ', 'Restart-Service ', 'Set-DnsClientServerAddress -ResetServerAddresses', 'Set-NetIPInterface -Dhcp Enabled', 'Restart-Computer', 'Test-ComputerSecureChannel -Repair', 'ipconfig', 'ipconfig /all', 'ipconfig /renew', 'ping ', 'nslookup ', 'tracert ', 'gpresult /r', 'whoami /groups', 'net use', 'klist', 'Get-ADUser ', 'Get-ADPrincipalGroupMembership ', 'Get-ADGroupMember ', 'Search-ADAccount -LockedOut', 'Search-ADAccount -AccountDisabled', 'Search-ADAccount -PasswordExpired', 'Get-ADComputer ', 'Test-ComputerSecureChannel', 'gpupdate /force', 'Get-Volume', 'Get-Printer', 'Get-Service Spooler', 'Get-Service -ComputerName DC01', 'ssh ', 'cls', 'help', 'wyjaśnij '];
+  return ['Unlock-ADAccount ', 'Enable-ADAccount ', 'Set-ADAccountPassword ', 'Add-ADGroupMember ', 'Move-ADObject ', 'New-ADUser ', 'Start-Service ', 'Restart-Service ', 'Set-DnsClientServerAddress -ResetServerAddresses', 'Set-NetIPInterface -Dhcp Enabled', 'Restart-Computer', 'Test-ComputerSecureChannel -Repair', 'ipconfig', 'ipconfig /all', 'ipconfig /renew', 'ping ', 'nslookup ', 'tracert ', 'gpresult /r', 'whoami /groups', 'net use', 'net user ', 'klist', 'Test-NetConnection ', 'Test-NetConnection fs01 -Port 445', 'arp -a', 'netstat -an', 'Get-EventLog -LogName System -Newest 10', 'Get-EventLog -LogName Security -Newest 10 -ComputerName DC01', 'Get-WinEvent -LogName System -MaxEvents 10', 'Get-ADUser ', 'Get-ADPrincipalGroupMembership ', 'Get-ADGroupMember ', 'Search-ADAccount -LockedOut', 'Search-ADAccount -AccountDisabled', 'Search-ADAccount -PasswordExpired', 'Get-ADComputer ', 'Test-ComputerSecureChannel', 'gpupdate /force', 'Get-Volume', 'Get-Printer', 'Get-Service Spooler', 'Get-Service -ComputerName DC01', 'ssh ', 'cls', 'help', 'wyjaśnij '];
 }
 
 /** Potok „Get-ADUser x | Unlock-ADAccount” / „Get-Service spooler | Restart-Service” → polecenie z argumentem. */
@@ -85,7 +86,7 @@ export function execute(rawLine: string, ctx: TermCtx): TermResult {
     return {
       lines: [
         L(ctx.lang === 'en' ? 'Available commands:' : 'Dostępne polecenia:', 'muted'),
-        ...windowsCommands.map((c) => L(`  ${c.usage}`)),
+        ...[...windowsCommands, ...extraCommands].map((c) => L(`  ${c.usage}`)),
         L(ctx.lang === 'en' ? 'Repair commands (change the system):' : 'Polecenia naprawcze (zmieniają system):', 'muted'),
         ...adminCommands.map((c) => L(`  ${c.usage}`)),
         L(`  ssh <SW-BIURO | SW-KSIEG | SW-IT | SW-SPRZED | SW-CORE | R1>   → ${ctx.lang === 'en' ? 'then' : 'potem'}: show …, configure terminal, exit`),
@@ -105,6 +106,8 @@ export function execute(rawLine: string, ctx: TermCtx): TermResult {
     return { lines: [L(`Connected to ${dev.hostname} (${mgmt}) as admin.`, 'muted'), L('')], effects: { ssh: dev.id } };
   }
 
+  // „| Format-List” / „| fl” po dzienniku zdarzeń → pełna treść wpisów
+  if ((name === 'get-eventlog' || name === 'get-winevent') && /\|\s*(fl|format-list)\b/i.test(rawLine)) args.push('-__fl');
   const cmd = winCmds.find((c) => c.names.includes(name));
   if (!cmd) {
     return { lines: [L(`${args[0]} : The term '${args[0]}' is not recognized as the name of a cmdlet, function, script file, or operable program.`, 'err'), L(ctx.lang === 'en' ? "Type 'help' to list commands." : "Wpisz 'help', aby zobaczyć listę poleceń.", 'muted')] };

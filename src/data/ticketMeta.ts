@@ -34,7 +34,7 @@ const decision: FixMeta = { via: 'decision' };
 export const TICKET_META: Record<string, TicketMeta> = {
   'logon-dns': {
     level: 2,
-    kb: ['dns-domain', 'network-first-steps'],
+    kb: ['dns-domain', 'network-first-steps', 'event-log'],
     fixes: {
       'dns-auto': { actions: one('net.dnsauto:PC-BIURO-01'), via: 'desktop' },
       'dns-secondary': { actions: one('net.dns:PC-BIURO-01:8.8.8.8,10.10.10.10'), via: 'desktop' },
@@ -68,7 +68,7 @@ export const TICKET_META: Record<string, TicketMeta> = {
   'account-locked': {
     cast: 'any',
     level: 1,
-    kb: ['password-reset', 'identity'],
+    kb: ['password-reset', 'identity', 'event-log'],
     fixes: {
       unlock: { actions: one('ad.unlock:pnowak'), via: 'aduc', needsIdentity: true },
       reset: { actions: one('ad.reset:pnowak'), via: 'aduc' },
@@ -114,7 +114,7 @@ export const TICKET_META: Record<string, TicketMeta> = {
   },
   'trust-broken': {
     level: 2,
-    kb: ['trust'],
+    kb: ['trust', 'event-log'],
     fixes: {
       'repair-channel': { actions: [['pc.repairtrust:PC-SPRZED-03'], ['pc.rejoin:PC-SPRZED-03']], via: 'terminal' },
       'reset-user': { actions: one('ad.reset:ejankowska'), via: 'aduc' },

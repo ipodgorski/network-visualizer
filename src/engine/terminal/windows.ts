@@ -17,6 +17,7 @@ import {
 import { prefixToMask } from '../ip';
 import { getDevice, primaryIface } from '../network';
 import type { Command, Line, TermCtx, TermResult } from './types';
+import { netUser } from './extra';
 
 const L = (text: string, tone?: Line['tone']): Line => ({ text, tone });
 const lines = (txt: string, tone?: Line['tone']) => txt.split('\n').map((t) => L(t, tone));
@@ -33,7 +34,7 @@ const dots = (label: string) => {
 const winMac = (mac: string) => mac.toUpperCase().replace(/:/g, '-');
 
 /** Czy użytkownik ma aktywną sesję w domenie (zalogował się)? */
-function userLoggedOn(ctx: TermCtx): boolean {
+export function userLoggedOn(ctx: TermCtx): boolean {
   const u = findUser(ctx.ad, ctx.user);
   const dev = getDevice(ctx.topo, ctx.host);
   return !!u && u.enabled && !u.lockedOut && !u.passwordExpired && !dev.trustBroken && canLocateDc(ctx.topo, ctx.host);
@@ -263,6 +264,7 @@ function gpresult(args: string[], ctx: TermCtx): TermResult {
 
 // ───────────────────────── net use ─────────────────────────
 function netUse(args: string[], ctx: TermCtx): TermResult {
+  if (args[0]?.toLowerCase() === 'user') return netUser(args.slice(1), ctx);
   if (args[0]?.toLowerCase() !== 'use') return { lines: [L('The syntax of this command is:'), L(''), L('NET USE [devicename] [\\\\computername\\sharename]', 'muted')] };
   const rest = args.slice(1);
   const u = findUser(ctx.ad, ctx.user);
@@ -337,7 +339,7 @@ function getAdUser(args: string[], ctx: TermCtx): TermResult {
     out.push(
       L(`LockedOut         : ${u.lockedOut ? 'True' : 'False'}`, u.lockedOut ? 'err' : undefined),
       L(`BadLogonCount     : ${u.badPwdCount}`, u.badPwdCount ? 'warn' : undefined),
-      L(`LastBadPasswordAttempt : ${u.badPwdCount ? '14.12.2026 08:41:07' : ''}`),
+      L(`LastBadPasswordAttempt : ${u.badPwdCount ? '15.12.2026 08:41:07' : ''}`),
       L(`MemberOf          : {${u.groups.filter((g) => g !== 'Domain Users').map((g) => `CN=${g},OU=${GROUP_OU[g] ?? 'Users'},DC=firma,DC=local`).join(', ')}}`),
       L(`PasswordExpired   : ${u.passwordExpired ? 'True' : 'False'}`, u.passwordExpired ? 'err' : undefined),
       L(`PasswordLastSet   : ${u.passwordExpired ? '14.09.2026 07:12:44' : '02.12.2026 08:03:19'}`),
@@ -543,7 +545,7 @@ export const windowsCommands: Command[] = [
   { names: ['whoami'], usage: 'whoami [/groups]', scope: 'windows', run: whoami },
   { names: ['hostname'], usage: 'hostname', scope: 'windows', run: (_a, ctx) => ({ lines: [L(getDevice(ctx.topo, ctx.host).hostname)] }) },
   { names: ['gpresult'], usage: 'gpresult /r', scope: 'windows', run: gpresult },
-  { names: ['net'], usage: 'net use [K: \\\\FS01\\Ksiegowosc]', scope: 'windows', run: netUse },
+  { names: ['net'], usage: 'net use [K: \\\\FS01\\Ksiegowosc] | net user <login> /domain', scope: 'windows', run: netUse },
   { names: ['klist'], usage: 'klist [purge]', scope: 'windows', run: klist },
   { names: ['get-aduser'], usage: 'Get-ADUser <login> -Properties *', scope: 'windows', run: getAdUser },
   { names: ['get-adprincipalgroupmembership'], usage: 'Get-ADPrincipalGroupMembership <login>', scope: 'windows', run: getGroupMembership },

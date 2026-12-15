@@ -1,4 +1,4 @@
-import type { ActiveDirectory, DeviceId, Lang, Topology } from '../../types';
+import type { ActiveDirectory, DeviceId, Fault, Lang, Topology } from '../../types';
 
 export type Tone = 'out' | 'err' | 'ok' | 'muted' | 'warn';
 export interface Line {
@@ -28,6 +28,8 @@ export interface TermCtx {
   session: TermSession;
   /** Język komunikatów samego symulatora (wyniki poleceń są po angielsku, jak w Windows/IOS). */
   lang?: Lang;
+  /** Aktywne awarie – do dziennika zdarzeń (Get-EventLog). */
+  faults?: Fault[];
 }
 
 export interface TermEffects {

@@ -12,6 +12,7 @@ export const DC_IP = '10.10.10.10';
 
 /** Tablica nazw internetowych. UPROSZCZENIE: adresy z puli dokumentacyjnej RFC 5737. */
 const PUBLIC_DNS: Record<string, string> = {
+  'internetbeacon.msedge.net': '13.107.4.52',
   'portal.example.com': '198.51.100.24',
   'www.example.com': '198.51.100.80',
   'example.com': '198.51.100.80',

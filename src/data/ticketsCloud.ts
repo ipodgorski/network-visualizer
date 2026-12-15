@@ -253,7 +253,7 @@ export const cloudTickets: Ticket[] = [
     category: 'network',
     priority: 'high',
     level: 3,
-    kb: ['escalation', 'many-users'],
+    kb: ['escalation', 'many-users', 'event-log'],
     reporter: { user: 'tkaminska', device: 'PC-KSIEG-03' },
     terminalFrom: TECH,
     subject: t('Dysk K: strasznie wolny, pliki się nie zapisują', 'Drive K: is very slow, files do not save'),

@@ -19,8 +19,9 @@ import type { Line } from '../../engine/terminal';
 import { useT } from '../../i18n/useT';
 import { activeFaults, getTicket, useHelpdesk } from '../../state/helpdeskStore';
 import { fmtClock, useShift } from '../../state/shiftStore';
+import { EventViewer } from './EventViewer';
 
-type App = 'explorer' | 'taskmgr' | 'settings' | 'printers' | 'mail' | 'recycle' | 'teams' | 'onedrive';
+type App = 'explorer' | 'taskmgr' | 'settings' | 'printers' | 'mail' | 'recycle' | 'teams' | 'onedrive' | 'events';
 
 const TXT = {
   pl: {
@@ -44,7 +45,7 @@ const TXT = {
     moveSrv: 'Przenieś na dysk działu (\\\\FS01)',
     off: 'Ekran jest czarny, diody komputera nie świecą. Komputer nie reaguje.',
     darkLocal: 'Zdalnie obraz działa, ale u użytkownika monitor jest czarny. Problem jest między komputerem a monitorem.',
-    apps: { explorer: 'Ten komputer', taskmgr: 'Menedżer zadań', settings: 'Ustawienia', printers: 'Drukarki i skanery', mail: 'Poczta', recycle: 'Kosz', teams: 'Microsoft Teams', onedrive: 'OneDrive' } as Record<App, string>,
+    apps: { explorer: 'Ten komputer', taskmgr: 'Menedżer zadań', settings: 'Ustawienia', printers: 'Drukarki i skanery', mail: 'Poczta', recycle: 'Kosz', teams: 'Microsoft Teams', onedrive: 'OneDrive', events: 'Podgląd zdarzeń' } as Record<App, string>,
     offsite: 'Użytkownik pracuje z domu na laptopie – poza siecią firmy. Pulpitu zdalnego nie ma: pomagasz przez telefon, a konto i logowania sprawdzasz w portalu Microsoft 365.',
     privacy: 'Prywatność',
     update: 'Windows Update',
@@ -137,7 +138,7 @@ const TXT = {
     moveSrv: 'Move to department drive (\\\\FS01)',
     off: 'The screen is black, PC lights are off. The computer does not respond.',
     darkLocal: "Remotely the picture is fine, but the user's monitor is black. The problem is between the PC and the monitor.",
-    apps: { explorer: 'This PC', taskmgr: 'Task Manager', settings: 'Settings', printers: 'Printers & scanners', mail: 'Mail', recycle: 'Recycle Bin', teams: 'Microsoft Teams', onedrive: 'OneDrive' } as Record<App, string>,
+    apps: { explorer: 'This PC', taskmgr: 'Task Manager', settings: 'Settings', printers: 'Printers & scanners', mail: 'Mail', recycle: 'Recycle Bin', teams: 'Microsoft Teams', onedrive: 'OneDrive', events: 'Event Viewer' } as Record<App, string>,
     offsite: 'The user works from home on a laptop – outside the company network. There is no remote desktop: help over the phone and check the account and sign-ins in the Microsoft 365 portal.',
     privacy: 'Privacy',
     update: 'Windows Update',
@@ -224,6 +225,7 @@ const ICONS: Record<App, ReactNode> = {
   recycle: <svg viewBox="0 0 24 24" className="h-full w-full"><path d="M6 7 H18 L17 21 H7 Z" fill="#cbd5e1" /><rect x="5" y="4" width="14" height="2.5" rx="1" fill="#94a3b8" /></svg>,
   teams: <svg viewBox="0 0 24 24" className="h-full w-full"><rect x="3" y="5" width="13" height="14" rx="2" fill="#5b5fc7" /><path d="M6.5 9 H12.5 M9.5 9 V16" stroke="#fff" strokeWidth="1.8" /><circle cx="19" cy="8" r="2.4" fill="#7b83eb" /><rect x="16.5" y="11" width="5" height="7" rx="2" fill="#7b83eb" /></svg>,
   onedrive: <svg viewBox="0 0 24 24" className="h-full w-full"><path d="M6 18 H19 A3.5 3.5 0 0 0 19 11 A5.5 5.5 0 0 0 8.5 9.5 A4.3 4.3 0 0 0 6 18 Z" fill="#0f78d4" /></svg>,
+  events: <svg viewBox="0 0 24 24" className="h-full w-full"><rect x="4" y="2.5" width="16" height="19" rx="1.5" fill="#e2e8f0" /><rect x="4" y="2.5" width="16" height="4" rx="1.5" fill="#64748b" /><circle cx="8" cy="11" r="1.6" fill="#dc2626" /><path d="M11 11 H17" stroke="#94a3b8" strokeWidth="1.4" /><path d="M8 14.2 L9.6 17 H6.4 Z" fill="#f59e0b" /><path d="M11 15.5 H17" stroke="#94a3b8" strokeWidth="1.4" /></svg>,
 };
 
 const Bar = ({ pct, danger }: { pct: number; danger?: boolean }) => (
@@ -759,7 +761,7 @@ export function WindowsDesktop() {
     setWins((ws) => ws.map((w) => (w.app === g.app ? { ...w, x: nx, y: ny } : w)));
   };
   const clock = shift.mode === 'timed' ? fmtClock(shift.minutes) : new Date().toLocaleTimeString(lang === 'pl' ? 'pl-PL' : 'en-GB', { hour: '2-digit', minute: '2-digit' });
-  const apps: App[] = ['explorer', 'recycle', 'mail', 'teams', 'onedrive', 'settings', 'taskmgr', 'printers'];
+  const apps: App[] = ['explorer', 'recycle', 'mail', 'teams', 'onedrive', 'settings', 'taskmgr', 'printers', 'events'];
 
   const header = (
     <div className="absolute inset-x-0 top-0 z-[60] flex items-center justify-between gap-2 bg-black/55 px-2.5 py-1 text-[11px] text-slate-200 backdrop-blur">
@@ -865,6 +867,7 @@ export function WindowsDesktop() {
                   {w.app === 'recycle' && <p className="bg-white p-4 text-[12px] text-slate-500">{x.empty}</p>}
                   {w.app === 'teams' && <Teams d={d} x={x} act={act} />}
                   {w.app === 'onedrive' && <OneDrive d={d} x={x} act={act} />}
+                  {w.app === 'events' && <EventViewer host={d.host} faults={faults} lang={lang} />}
                 </div>
               </div>
             ))}

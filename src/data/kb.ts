@@ -333,6 +333,22 @@ export const KB: KbArticle[] = [
     cmds: [['Get-Service wuauserv', t('stan usługi Windows Update', 'Windows Update service state')]],
   },
   {
+    id: 'event-log',
+    title: t('Dziennik zdarzeń – co znaczą najczęstsze wpisy', 'Event log – what the most common entries mean'),
+    intro: t('Windows zapisuje błędy w dzienniku zdarzeń. Numer zdarzenia (ID) od razu mówi, gdzie szukać przyczyny.', 'Windows records errors in the event log. The event ID tells you right away where to look for the cause.'),
+    steps: [
+      t('Otwórz Podgląd zdarzeń (na pulpicie) albo Get-EventLog w terminalu. Szukaj czerwonych i żółtych wpisów z godziny, o której zaczął się problem.', 'Open Event Viewer (on the desktop) or Get-EventLog in the terminal. Look for red and yellow entries from the time the problem started.'),
+      t('System komputera: 1001 Dhcp-Client = brak adresu z DHCP; 5719 NETLOGON = nie widzi kontrolera domeny; 3210 NETLOGON = zerwana relacja zaufania; 1055 / 1129 GroupPolicy = zasady grupy się nie pobrały (DNS albo sieć); 2013 srv = pełny dysk; 7034 = usługa nagle się zatrzymała.', 'PC System log: 1001 Dhcp-Client = no DHCP address; 5719 NETLOGON = cannot see a domain controller; 3210 NETLOGON = broken trust; 1055 / 1129 GroupPolicy = policies not applied (DNS or network); 2013 srv = full disk; 7034 = a service stopped unexpectedly.'),
+      t('Zabezpieczenia na DC01: 4740 = konto zablokowane (pole „Caller Computer Name” mówi, z którego komputera szły złe hasła); 4771 = złe hasło; 4725 = konto wyłączone; 4768 z kodem 0x17 = hasło wygasło.', 'Security log on DC01: 4740 = account locked out ("Caller Computer Name" shows which computer sent the bad passwords); 4771 = bad password; 4725 = account disabled; 4768 with code 0x17 = password expired.'),
+      t('Serwer: ostrzeżenia „disk 153” i wpisy kontrolera RAID to sprzęt serwerowy – zbierz informacje i eskaluj do II linii.', 'Server: "disk 153" warnings and RAID controller entries are server hardware – gather facts and escalate to second line.'),
+    ],
+    cmds: [
+      ['Get-EventLog -LogName System -Newest 10', t('ostatnie wpisy systemowe tego komputera', 'latest system entries on this PC')],
+      ['Get-EventLog -LogName Security -Newest 10 -ComputerName DC01', t('logowania i blokady kont na kontrolerze domeny', 'sign-ins and lockouts on the domain controller')],
+      ['Get-WinEvent -LogName System -MaxEvents 5 | fl', t('pełna treść wpisów', 'full entry text')],
+    ],
+  },
+  {
     id: 'escalation',
     title: t('Kiedy i jak eskalować', 'When and how to escalate'),
     intro: t('I linia rozwiązuje typowe sprawy. Eskalujesz, gdy brakuje uprawnień, wiedzy albo decyzja należy do kogoś innego.', 'First line solves common issues. Escalate when you lack rights or knowledge, or the decision belongs to someone else.'),
@@ -359,6 +375,9 @@ export const kbById = (id: string) => KB.find((a) => a.id === id);
 
 /** Słowniczek – pojęcia, które padają w zgłoszeniach i rozmowach. */
 export const GLOSSARY: [string, LocalizedText][] = [
+  ['Dziennik zdarzeń (Event Log)', t('Lista komunikatów, które Windows zapisuje: błędy, ostrzeżenia, logowania. Każdy wpis ma numer (ID), który łatwo wyszukać.', 'The list of messages Windows records: errors, warnings, sign-ins. Each entry has a number (ID) that is easy to look up.')],
+  ['ARP', t('Tabela „adres IP → adres MAC” dla urządzeń w tej samej sieci lokalnej. arp -a pokazuje, czy komputer „widzi” bramę.', 'The "IP address → MAC address" table for devices on the same local network. arp -a shows whether the PC "sees" the gateway.')],
+  ['Port (TCP)', t('Numer „drzwi” usługi na serwerze, np. 445 = udziały plików (SMB), 389 = AD (LDAP), 443 = strony WWW.', 'The number of a service\'s "door" on a server, e.g. 445 = file shares (SMB), 389 = AD (LDAP), 443 = websites.')],
   ['Active Directory (AD)', t('Spis wszystkich kont, komputerów i grup w firmie. Decyduje, kto może się zalogować i do czego ma dostęp.', 'The directory of all accounts, computers and groups. Decides who can log on and what they can access.')],
   ['APIPA (169.254.x.x)', t('Adres, który Windows nadaje sobie sam, gdy nie dostał adresu z DHCP. Oznacza brak sieci.', 'An address Windows gives itself when DHCP did not answer. Means no network.')],
   ['BitLocker', t('Szyfrowanie dysku. Bez klucza nikt nie odczyta danych z ukradzionego laptopa.', 'Disk encryption. Without the key nobody can read a stolen laptop.')],

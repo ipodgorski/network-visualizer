@@ -550,6 +550,7 @@ export const useHelpdesk = create<HelpdeskState>((set, get) => {
       user: terminalOf(t).user,
       session: s.session,
       lang: useUi.getState().lang,
+      faults,
     };
     const p = prompt(ctx);
     const res = execute(line, ctx);

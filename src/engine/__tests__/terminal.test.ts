@@ -68,3 +68,40 @@ describe('terminal – zgłoszenia', () => {
     expect(text(execute('show logging', sb))).toContain('BPDUGUARD');
   });
 });
+
+describe('terminal – nowe polecenia diagnostyczne', () => {
+  const withFaults = (id: string, variant = 0): TermCtx => {
+    const t = tickets.find((x) => x.id === id)!;
+    return { ...ctxFor(id, variant), faults: t.variants[variant].faults };
+  };
+
+  it('dziennik zabezpieczeń DC01 pokazuje blokadę konta (4740) i komputer, z którego szły błędne hasła', () => {
+    const c = withFaults('account-locked');
+    const out = text(execute('Get-WinEvent -LogName Security -MaxEvents 3 -ComputerName DC01 | fl', c));
+    expect(out).toContain('4740');
+    expect(out).toContain('Caller Computer Name: PC-BIURO-02');
+    expect(text(execute('net user pnowak /domain', c))).toMatch(/Account active\s+Locked/);
+  });
+
+  it('dziennik systemu: NETLOGON 5719 przy złym DNS, DHCP 1001 przy APIPA, RAID na FS01', () => {
+    expect(text(execute('Get-EventLog -LogName System -Newest 5', withFaults('logon-dns')))).toContain('5719');
+    expect(text(execute('Get-EventLog -LogName System -EntryType Error', withFaults('no-internet-apipa')))).toContain('1001');
+    expect(text(execute('Get-EventLog -LogName System -ComputerName FS01', withFaults('fs01-slow')))).toContain('DEGRADED');
+    expect(text(execute('Get-EventLog -LogName System -ComputerName SW-BIURO', withFaults('fs01-slow')))).toContain('RPC server is unavailable');
+  });
+
+  it('Test-NetConnection: port otwarty, port zamknięty, brak nazwy', () => {
+    const c = withFaults('account-locked');
+    expect(text(execute('Test-NetConnection fs01 -Port 445', c))).toMatch(/TcpTestSucceeded\s+: True/);
+    expect(text(execute('Test-NetConnection dc01 -Port 3389', c))).toMatch(/TcpTestSucceeded\s+: False/);
+    expect(text(execute('tnc dc01', withFaults('logon-dns')))).toContain('Name resolution of dc01 failed');
+  });
+
+  it('arp -a: brama w tej samej sieci, przy APIPA brak bramy; netstat bez kontrolera domeny', () => {
+    expect(text(execute('arp -a', withFaults('account-locked')))).toMatch(/10\.10\.20\.1\s+[0-9a-f-]{17}\s+dynamic/);
+    const ap = text(execute('arp -a', withFaults('no-internet-apipa')));
+    expect(ap).toContain('Interface: 169.254.');
+    expect(ap).not.toContain('dynamic');
+    expect(text(execute('netstat -an', withFaults('no-internet-apipa')))).not.toContain('10.10.10.10');
+  });
+});
