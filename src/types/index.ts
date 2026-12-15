@@ -111,6 +111,10 @@ export interface Device {
   configRefs?: string[];
   adComputer?: { ou: string };
   loggedOnUser?: string;
+  /** Wolne miejsce na dysku C: (GB) – ustawiane przez awarię „pełny dysk”. */
+  diskFreeGb?: number;
+  /** Zepsuta relacja zaufania komputera z domeną (secure channel). */
+  trustBroken?: boolean;
 }
 
 export interface LinkEnd {
@@ -169,6 +173,7 @@ export interface AdUser {
   enabled: boolean;
   lockedOut: boolean;
   badPwdCount: number;
+  passwordExpired?: boolean;
 }
 
 export interface Gpo {
@@ -306,7 +311,15 @@ export type Fault =
   | { type: 'wrongAccessVlan'; device: DeviceId; iface: string; vlan: VlanId }
   | { type: 'errDisabled'; device: DeviceId; iface: string }
   | { type: 'linkDown'; link: LinkId }
-  | { type: 'deviceDown'; device: DeviceId };
+  | { type: 'deviceDown'; device: DeviceId }
+  // --- awarie kont w AD ---
+  | { type: 'passwordExpired'; user: string }
+  | { type: 'accountDisabled'; user: string }
+  | { type: 'moveUser'; user: string; ou: string }
+  // --- awarie stacji roboczej ---
+  | { type: 'trustBroken'; device: DeviceId }
+  | { type: 'setIp'; device: DeviceId; ip: { address: string; prefix: number; gateway?: string; dns?: string[] } }
+  | { type: 'diskFull'; device: DeviceId };
 
 // ---------- obciążenie ----------
 /** Grupa klientów, między których dzielony jest ruch z suwaka (każdy PC na mapie reprezentuje grupę osób). */
@@ -358,8 +371,28 @@ export interface TicketVariant {
   idealPath: string[];
 }
 
+export type TicketCategory = 'ad' | 'network' | 'hardware' | 'printer' | 'software' | 'security';
+
+/** Pytanie do zgłaszającego (rozmowa telefoniczna / czat) – odpowiedź może zależeć od wariantu. */
+export interface TicketQuestion {
+  q: LocalizedText;
+  a: LocalizedText;
+  aByVariant?: Record<string, LocalizedText>;
+}
+
+/** Czynność „na miejscu” albo w narzędziu (obejrzenie kabla, panelu drukarki, menu monitora…). */
+export interface TicketCheck {
+  id: string;
+  /** Gdzie: przy biurku, w szafie serwerowej, w zdalnej sesji. */
+  where: 'desk' | 'rack' | 'remote';
+  label: LocalizedText;
+  result: LocalizedText;
+  resultByVariant?: Record<string, LocalizedText>;
+}
+
 export interface Ticket {
   id: string;
+  category: TicketCategory;
   priority: 'low' | 'medium' | 'high';
   reporter: { user: string; device: DeviceId };
   subject: LocalizedText;
@@ -368,6 +401,10 @@ export interface Ticket {
   /** Podpowiedzi odsłaniane stopniowo (każda kosztuje punkty). */
   hints: LocalizedText[];
   fixes: FixOption[];
-  /** Scenariusz odtwarzany po naprawie: id istniejącego albo krótki scenariusz w miejscu. */
-  verify: string | Scenario;
+  questions?: TicketQuestion[];
+  checks?: TicketCheck[];
+  /** Scenariusz odtwarzany po naprawie: id istniejącego albo krótki scenariusz w miejscu. Brak = od razu podsumowanie. */
+  verify?: string | Scenario;
+  /** Czego uczy to zgłoszenie – pokazywane w podsumowaniu. */
+  lesson?: LocalizedText;
 }

@@ -10,6 +10,7 @@ export const tickets: Ticket[] = [
   // ─────────────────────────────────────────────────────────────
   {
     id: 'logon-dns',
+    category: 'network',
     priority: 'high',
     reporter: { user: 'jkowalska', device: 'PC-BIURO-01' },
     subject: { pl: 'Nie mogę się zalogować', en: 'I cannot sign in' },
@@ -46,6 +47,7 @@ export const tickets: Ticket[] = [
   // ─────────────────────────────────────────────────────────────
   {
     id: 'no-internet-apipa',
+    category: 'network',
     priority: 'medium',
     reporter: { user: 'jkowalska', device: 'PC-BIURO-01' },
     subject: { pl: 'Nie mam internetu', en: 'No internet' },
@@ -99,6 +101,7 @@ export const tickets: Ticket[] = [
   // ─────────────────────────────────────────────────────────────
   {
     id: 'missing-drive',
+    category: 'ad',
     priority: 'medium',
     reporter: { user: 'awisniewska', device: 'PC-KSIEG-01' },
     subject: { pl: 'Nie widzę dysku Księgowość', en: 'I cannot see the Accounting drive' },
@@ -135,6 +138,7 @@ export const tickets: Ticket[] = [
   // ─────────────────────────────────────────────────────────────
   {
     id: 'account-locked',
+    category: 'ad',
     priority: 'high',
     reporter: { user: 'pnowak', device: 'PC-BIURO-02' },
     subject: { pl: 'Konto zablokowane', en: 'Account locked out' },
@@ -195,6 +199,7 @@ export const tickets: Ticket[] = [
   // ─────────────────────────────────────────────────────────────
   {
     id: 'one-desk-dead',
+    category: 'network',
     priority: 'high',
     reporter: { user: 'pnowak', device: 'PC-BIURO-02' },
     subject: { pl: 'Nic nie działa na jednym stanowisku', en: 'Nothing works at one desk' },

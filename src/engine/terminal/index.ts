@@ -31,7 +31,7 @@ export const allCommands: Command[] = [...windowsCommands, ...iosCommands];
 /** Nazwy poleceń do podpowiedzi (Tab). */
 export function completions(ctx: TermCtx): string[] {
   if (ctx.session.ssh) return ['show interfaces status', 'show vlan brief', 'show running-config interface ', 'show logging', 'show ip interface brief', 'show interfaces trunk', 'show access-lists', 'exit'];
-  return ['ipconfig', 'ipconfig /all', 'ipconfig /renew', 'ping ', 'nslookup ', 'tracert ', 'gpresult /r', 'whoami /groups', 'net use', 'klist', 'Get-ADUser ', 'Get-ADPrincipalGroupMembership ', 'Get-ADGroupMember ', 'Search-ADAccount -LockedOut', 'Get-Service -ComputerName DC01', 'ssh ', 'cls', 'help'];
+  return ['ipconfig', 'ipconfig /all', 'ipconfig /renew', 'ping ', 'nslookup ', 'tracert ', 'gpresult /r', 'whoami /groups', 'net use', 'klist', 'Get-ADUser ', 'Get-ADPrincipalGroupMembership ', 'Get-ADGroupMember ', 'Search-ADAccount -LockedOut', 'Search-ADAccount -AccountDisabled', 'Search-ADAccount -PasswordExpired', 'Get-ADComputer ', 'Test-ComputerSecureChannel', 'gpupdate /force', 'Get-Volume', 'Get-Printer', 'Get-Service Spooler', 'Get-Service -ComputerName DC01', 'ssh ', 'cls', 'help'];
 }
 
 export function execute(line: string, ctx: TermCtx): TermResult {
@@ -56,7 +56,7 @@ export function execute(line: string, ctx: TermCtx): TermResult {
       lines: [
         L(ctx.lang === 'en' ? 'Available commands:' : 'Dostępne polecenia:', 'muted'),
         ...windowsCommands.map((c) => L(`  ${c.usage}`)),
-        L(`  ssh <SW-BIURO | SW-KSIEG | SW-CORE | R1>   → ${ctx.lang === 'en' ? 'then' : 'potem'}: show …, exit`),
+        L(`  ssh <SW-BIURO | SW-KSIEG | SW-IT | SW-SPRZED | SW-CORE | R1>   → ${ctx.lang === 'en' ? 'then' : 'potem'}: show …, exit`),
         L('  cls'),
       ],
     };

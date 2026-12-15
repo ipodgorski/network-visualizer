@@ -9,7 +9,7 @@ import { topology } from '../data/topology';
 import { deriveAd } from '../engine/ad';
 import { deriveTopology } from '../engine/network';
 import { execute, prompt, type Line, type TermSession } from '../engine/terminal';
-import type { Fault, Scenario, Ticket, TicketVariant } from '../types';
+import type { Fault, Scenario, Ticket, TicketCategory, TicketVariant } from '../types';
 import { useScenario } from './scenarioStore';
 import { useUi } from './uiStore';
 
@@ -43,7 +43,20 @@ interface HelpdeskState {
   term: TermEntry[];
   session: TermSession;
   best: Record<string, BestResult>;
+  /** Ile razy rozwiązano każde zgłoszenie – rozwiązane losują się rzadziej. */
+  solved: Record<string, number>;
+  /** Zadane pytania (indeksy) i wykonane sprawdzenia na miejscu (id). */
+  asked: number[];
+  checked: string[];
+  consoleTab: 'terminal' | 'aduc';
+  filter: TicketCategory | 'all';
 
+  setConsoleTab: (t: 'terminal' | 'aduc') => void;
+  setFilter: (f: TicketCategory | 'all') => void;
+  /** Losuje zgłoszenie (z bieżącego filtra), z mniejszą szansą na już rozwiązane. */
+  openRandom: () => void;
+  ask: (i: number) => void;
+  check: (id: string) => void;
   enter: () => void;
   exit: () => void;
   openTicket: (id: string) => void;
@@ -54,13 +67,27 @@ interface HelpdeskState {
   finishVerification: () => void;
 }
 
-const loadBest = (): Record<string, BestResult> => {
+const loadJson = <T,>(key: string, fallback: T): T => {
   try {
-    return JSON.parse(localStorage.getItem('helpdesk-best') ?? '{}');
+    return JSON.parse(localStorage.getItem(key) ?? '') as T;
   } catch {
-    return {};
+    return fallback;
   }
 };
+
+/** Waga losowania: nowe zgłoszenie 1, rozwiązane raz 1/3, dwa razy 1/5… */
+export const ticketWeight = (solvedCount: number) => 1 / (1 + 2 * solvedCount);
+
+export function pickWeighted(list: Ticket[], solved: Record<string, number>, exclude: string | null, rnd = Math.random()): Ticket | undefined {
+  const pool = list.length > 1 ? list.filter((t) => t.id !== exclude) : list;
+  const total = pool.reduce((sum, t) => sum + ticketWeight(solved[t.id] ?? 0), 0);
+  let r = rnd * total;
+  for (const t of pool) {
+    r -= ticketWeight(solved[t.id] ?? 0);
+    if (r <= 0) return t;
+  }
+  return pool.at(-1);
+}
 
 export const getTicket = (id: string | null): Ticket | undefined => tickets.find((t) => t.id === id);
 export const getVariant = (t: Ticket | undefined, id: string | null): TicketVariant | undefined => t?.variants.find((v) => v.id === id);
@@ -72,8 +99,8 @@ export function activeFaults(s: Pick<HelpdeskState, 'phase' | 'ticketId' | 'vari
 }
 
 /** Wynik: kary za podpowiedzi, błędne naprawy i „błądzenie” w terminalu. */
-export function computeScore(s: Pick<HelpdeskState, 'hintsShown' | 'wrongFixes' | 'commands'>, ideal: number): number {
-  const extra = Math.max(0, s.commands.length - ideal - 4);
+export function computeScore(s: Pick<HelpdeskState, 'hintsShown' | 'wrongFixes' | 'commands'> & { checked?: string[] }, ideal: number): number {
+  const extra = Math.max(0, s.commands.length + (s.checked?.length ?? 0) - ideal - 4);
   return Math.max(10, 100 - s.hintsShown * 10 - s.wrongFixes.length * 15 - extra * 2);
 }
 
@@ -109,7 +136,23 @@ export const useHelpdesk = create<HelpdeskState>((set, get) => ({
   sessionFaults: [],
   term: [],
   session: { mapped: {} },
-  best: typeof localStorage !== 'undefined' ? loadBest() : {},
+  best: typeof localStorage !== 'undefined' ? loadJson('helpdesk-best', {}) : {},
+  solved: typeof localStorage !== 'undefined' ? loadJson('helpdesk-solved', {}) : {},
+  asked: [],
+  checked: [],
+  consoleTab: 'terminal',
+  filter: 'all',
+
+  setConsoleTab: (consoleTab) => set({ consoleTab }),
+  setFilter: (filter) => set({ filter }),
+  openRandom: () => {
+    const s = get();
+    const list = tickets.filter((t) => s.filter === 'all' || t.category === s.filter);
+    const t = pickWeighted(list, s.solved, s.ticketId);
+    if (t) get().openTicket(t.id);
+  },
+  ask: (i) => set((s) => (s.asked.includes(i) ? {} : { asked: [...s.asked, i] })),
+  check: (id) => set((s) => (s.checked.includes(id) ? {} : { checked: [...s.checked, id] })),
 
   enter: () => {
     useScenario.getState().close();
@@ -138,6 +181,9 @@ export const useHelpdesk = create<HelpdeskState>((set, get) => ({
       sessionFaults: [],
       term: [banner(t)],
       session: { mapped: {} },
+      asked: [],
+      checked: [],
+      consoleTab: 'terminal',
     });
   },
   backToInbox: () => {
@@ -185,6 +231,11 @@ export const useHelpdesk = create<HelpdeskState>((set, get) => ({
     }
     // Naprawa poprawna: awaria znika, odtwarzamy scenariusz pokazujący, że wszystko działa
     set({ phase: 'verifying', endedAt: Date.now(), lastFeedback: { fixId, ok: true }, sessionFaults: [] });
+    // Zgłoszenia „przy biurku” (monitor, mysz…) nie mają czego pokazywać na mapie – od razu podsumowanie
+    if (!t.verify) {
+      get().finishVerification();
+      return;
+    }
     const sc = useScenario.getState();
     sc.setInlineScenario(typeof t.verify === 'string' ? null : (t.verify as Scenario));
     sc.open(typeof t.verify === 'string' ? t.verify : t.verify.id);
@@ -199,7 +250,9 @@ export const useHelpdesk = create<HelpdeskState>((set, get) => ({
     const result = { score, timeMs: s.endedAt - s.startedAt, commands: s.commands.length };
     const best = !prev || score > prev.score || (score === prev.score && result.timeMs < prev.timeMs) ? { ...s.best, [t.id]: result } : s.best;
     localStorage.setItem('helpdesk-best', JSON.stringify(best));
+    const solved = { ...s.solved, [t.id]: (s.solved[t.id] ?? 0) + 1 };
+    localStorage.setItem('helpdesk-solved', JSON.stringify(solved));
     useScenario.getState().close();
-    set({ phase: 'summary', best });
+    set({ phase: 'summary', best, solved });
   },
 }));

@@ -127,4 +127,4 @@ export const iosCommands: Command[] = [
 ];
 
 /** Urządzenia, na które można się zalogować przez SSH (adres zarządzający). */
-export const SSH_TARGETS = ['SW-BIURO', 'SW-KSIEG', 'SW-CORE', 'R1'];
+export const SSH_TARGETS = ['SW-BIURO', 'SW-KSIEG', 'SW-IT', 'SW-SPRZED', 'SW-CORE', 'R1'];

@@ -4,8 +4,11 @@ import type { ActiveDirectory, AdUser, Fault } from '../types';
 export function deriveAd(base: ActiveDirectory, faults: Fault[] = []): ActiveDirectory {
   const ad: ActiveDirectory = structuredClone(base);
   for (const f of faults) {
-    const u = f.type === 'removeFromGroup' || f.type === 'lockout' ? ad.users.find((x) => x.sam === f.user) : undefined;
+    const u = 'user' in f ? ad.users.find((x) => x.sam === f.user) : undefined;
     if (!u) continue;
+    if (f.type === 'passwordExpired') u.passwordExpired = true;
+    if (f.type === 'accountDisabled') u.enabled = false;
+    if (f.type === 'moveUser') u.ou = f.ou;
     if (f.type === 'removeFromGroup') u.groups = u.groups.filter((g) => g !== f.group);
     if (f.type === 'lockout') {
       u.lockedOut = true;

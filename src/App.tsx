@@ -9,6 +9,7 @@ import { LoadPanel } from './components/load/LoadPanel';
 import { useSim } from './state/simStore';
 import { HelpdeskPanel } from './components/helpdesk/HelpdeskPanel';
 import { Terminal } from './components/helpdesk/Terminal';
+import { ConsoleTabs } from './components/helpdesk/AducConsole';
 import { SummaryModal } from './components/helpdesk/SummaryModal';
 import { useHelpdesk } from './state/helpdeskStore';
 import { useT } from './i18n/useT';
@@ -51,7 +52,9 @@ export default function App() {
         </div>
         {diagnosing && (
           <div className="h-[48%] min-h-[220px] shrink-0 px-3 pb-3 lg:h-[46%] lg:pl-3 lg:pr-0">
-            <Terminal />
+            <ConsoleTabs>
+              <Terminal />
+            </ConsoleTabs>
           </div>
         )}
         </div>

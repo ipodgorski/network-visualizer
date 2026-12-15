@@ -70,6 +70,11 @@ export function reachIp(topo: Topology, fromId: DeviceId, dstIp: string): ReachR
   const l2 = hostL2(topo, fromId);
   if (!l2.media || !nic.ip) return { ok: false, reason: 'general-failure' };
   const own = `${nic.ip.address}/${nic.ip.prefix}`;
+  // Adres spoza podsieci VLAN-u (np. ręcznie wpisany „domowy” 192.168.1.x): nikt w tym VLAN-ie nie odpowie
+  const vlanNet = topo.vlans.find((v) => v.id === l2.vlan);
+  if (vlanNet && nic.ip.source !== 'apipa' && !inSubnet(nic.ip.address, vlanNet.subnet)) {
+    return dstIp === nic.ip.address ? { ok: true, ttl: 128, hops: [], rttMs: 0 } : inSubnet(dstIp, own) ? { ok: false, reason: 'timeout' } : nic.ip.gateway ? { ok: false, reason: 'timeout' } : { ok: false, reason: 'general-failure' };
+  }
   const sameSubnet = inSubnet(dstIp, own);
   // APIPA bez bramy: poza własną podsiecią Windows nie ma dokąd wysłać pakietu
   if (!sameSubnet && !nic.ip.gateway) return { ok: false, reason: 'general-failure' };

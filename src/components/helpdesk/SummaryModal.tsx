@@ -1,6 +1,5 @@
 /** Podsumowanie rozwiązanego zgłoszenia: czas, polecenia, wynik, przyczyna i idealna ścieżka diagnozy. */
 import { AnimatePresence, motion } from 'framer-motion';
-import { tickets } from '../../data/tickets';
 import { useT } from '../../i18n/useT';
 import { computeScore, getTicket, getVariant, useHelpdesk } from '../../state/helpdeskStore';
 import { fmtTime } from './HelpdeskPanel';
@@ -13,7 +12,6 @@ export function SummaryModal() {
   const open = hd.active && hd.phase === 'summary' && !!ticket && !!variant;
   const score = variant ? computeScore(hd, variant.idealPath.length) : 0;
   const stars = score >= 85 ? 3 : score >= 60 ? 2 : 1;
-  const nextIdx = ticket ? (tickets.indexOf(ticket) + 1) % tickets.length : 0;
 
   return (
     <AnimatePresence>
@@ -57,6 +55,12 @@ export function SummaryModal() {
               <p className="mt-1.5 text-[15px] leading-relaxed text-slate-200">{lt(variant!.inShort)}</p>
               <p className="mt-2 text-[13px] leading-relaxed text-slate-400">{lt(variant!.rootCause)}</p>
             </section>
+            {ticket!.lesson && (
+              <section className="mt-4 rounded-lg border border-emerald-500/30 bg-emerald-500/5 px-3 py-2">
+                <h3 className="text-[10px] font-semibold uppercase tracking-[0.14em] text-emerald-400">{t('lesson')}</h3>
+                <p className="mt-1 text-[13px] leading-relaxed text-emerald-50">{lt(ticket!.lesson)}</p>
+              </section>
+            )}
             <section className="mt-4">
               <h3 className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">{t('idealPath')}</h3>
               <ol className="mt-1.5 space-y-1 font-mono text-xs text-sky-200">
@@ -67,18 +71,18 @@ export function SummaryModal() {
                 ))}
               </ol>
             </section>
-            {hd.commands.length > 0 && (
+            {hd.commands.length + hd.checked.length > 0 && (
               <section className="mt-4">
                 <h3 className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">{t('yourPath')}</h3>
-                <p className="mt-1.5 font-mono text-[11px] leading-relaxed text-slate-400">{hd.commands.slice(0, 14).join('  ·  ')}{hd.commands.length > 14 ? '  …' : ''}</p>
+                <p className="mt-1.5 font-mono text-[11px] leading-relaxed text-slate-400">{[...hd.commands, ...hd.checked.map((c) => '🔎 ' + lt(ticket!.checks?.find((x) => x.id === c)?.label))].slice(0, 16).join('  ·  ')}</p>
               </section>
             )}
             <div className="mt-5 flex gap-2">
               <button className="flex-1 rounded-lg border border-ink-600 py-2 text-sm text-slate-300 hover:bg-ink-800" onClick={hd.backToInbox}>
                 {t('inbox')}
               </button>
-              <button className="flex-1 rounded-lg bg-accent py-2 text-sm font-semibold text-ink-950" onClick={() => hd.openTicket(tickets[nextIdx].id)}>
-                {t('nextTicket')} →
+              <button className="flex-1 rounded-lg bg-accent py-2 text-sm font-semibold text-ink-950" onClick={hd.openRandom}>
+                🎲 {t('nextRandom')} →
               </button>
             </div>
           </motion.div>

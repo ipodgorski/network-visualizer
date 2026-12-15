@@ -35,8 +35,13 @@ const winMac = (mac: string) => mac.toUpperCase().replace(/:/g, '-');
 /** Czy użytkownik ma aktywną sesję w domenie (zalogował się)? */
 function userLoggedOn(ctx: TermCtx): boolean {
   const u = findUser(ctx.ad, ctx.user);
-  return !!u && !u.lockedOut && canLocateDc(ctx.topo, ctx.host);
+  const dev = getDevice(ctx.topo, ctx.host);
+  return !!u && u.enabled && !u.lockedOut && !u.passwordExpired && !dev.trustBroken && canLocateDc(ctx.topo, ctx.host);
 }
+
+/** OU, w którym leży grupa (do DN w MemberOf). */
+const GROUP_OU: Record<string, string> = { GG_Biuro: 'Biuro', GG_Ksiegowosc: 'Ksiegowosc', GG_IT: 'IT', GG_Sprzedaz: 'Sprzedaz', GG_HelpDesk: 'IT' };
+const sim = (ctx: TermCtx, pl: string, en: string) => (ctx.lang === 'en' ? en : pl);
 
 // ───────────────────────── ipconfig ─────────────────────────
 function ipconfig(args: string[], ctx: TermCtx): TermResult {
@@ -325,7 +330,7 @@ function getAdUser(args: string[], ctx: TermCtx): TermResult {
   const out = [
     L(''),
     L(`DistinguishedName : ${userDn(u)}`),
-    L(`Enabled           : ${u.enabled ? 'True' : 'False'}`),
+    L(`Enabled           : ${u.enabled ? 'True' : 'False'}`, u.enabled ? undefined : 'err'),
     L(`GivenName         : ${given}`),
   ];
   if (withProps) {
@@ -333,7 +338,9 @@ function getAdUser(args: string[], ctx: TermCtx): TermResult {
       L(`LockedOut         : ${u.lockedOut ? 'True' : 'False'}`, u.lockedOut ? 'err' : undefined),
       L(`BadLogonCount     : ${u.badPwdCount}`, u.badPwdCount ? 'warn' : undefined),
       L(`LastBadPasswordAttempt : ${u.badPwdCount ? '14.12.2026 08:41:07' : ''}`),
-      L(`MemberOf          : {${u.groups.filter((g) => g !== 'Domain Users').map((g) => `CN=${g},OU=${g === 'GG_Biuro' ? 'Biuro' : 'Ksiegowosc'},DC=firma,DC=local`).join(', ')}}`),
+      L(`MemberOf          : {${u.groups.filter((g) => g !== 'Domain Users').map((g) => `CN=${g},OU=${GROUP_OU[g] ?? 'Users'},DC=firma,DC=local`).join(', ')}}`),
+      L(`PasswordExpired   : ${u.passwordExpired ? 'True' : 'False'}`, u.passwordExpired ? 'err' : undefined),
+      L(`PasswordLastSet   : ${u.passwordExpired ? '14.09.2026 07:12:44' : '02.12.2026 08:03:19'}`),
     );
   }
   out.push(L(`Name              : ${u.displayName}`), L('ObjectClass       : user'), L(`SamAccountName    : ${u.sam}`), L(`Surname           : ${sur.join(' ')}`), L(`UserPrincipalName : ${u.sam}@firma.local`), L(''));
@@ -362,10 +369,19 @@ function getGroupMember(args: string[], ctx: TermCtx): TermResult {
 function searchAdAccount(args: string[], ctx: TermCtx): TermResult {
   const fail = needDc(ctx);
   if (fail) return fail;
-  if (!args.some((a) => a.toLowerCase() === '-lockedout')) return { lines: [L('Search-ADAccount: use -LockedOut', 'err')] };
-  const locked = ctx.ad.users.filter((u) => u.lockedOut);
-  if (!locked.length) return { lines: [L('')] };
-  return { lines: [L(''), L('Name              SamAccountName  LockedOut  Enabled'), L('----              --------------  ---------  -------'), ...locked.map((u) => L(`${u.displayName.padEnd(18)}${u.sam.padEnd(16)}True       True`, 'err')), L('')] };
+  const flag = args.map((a) => a.toLowerCase()).find((a) => ['-lockedout', '-accountdisabled', '-passwordexpired'].includes(a));
+  if (!flag) return { lines: [L('Search-ADAccount: use -LockedOut | -AccountDisabled | -PasswordExpired', 'err')] };
+  const hit = ctx.ad.users.filter((u) => (flag === '-lockedout' ? u.lockedOut : flag === '-accountdisabled' ? !u.enabled : u.passwordExpired));
+  if (!hit.length) return { lines: [L('')] };
+  return {
+    lines: [
+      L(''),
+      L('Name                SamAccountName  LockedOut  Enabled  PasswordExpired'),
+      L('----                --------------  ---------  -------  ---------------'),
+      ...hit.map((u) => L(`${u.displayName.padEnd(20)}${u.sam.padEnd(16)}${String(u.lockedOut).padEnd(11)}${String(u.enabled).padEnd(9)}${!!u.passwordExpired}`, 'err')),
+      L(''),
+    ],
+  };
 }
 
 const SERVICE_MAP: Record<string, { svc: string; display: string }> = {
@@ -377,11 +393,36 @@ const SERVICE_MAP: Record<string, { svc: string; display: string }> = {
   lanmanserver: { svc: 'SMB', display: 'Server' },
 };
 
+/** Usługi stacji roboczej pokazywane przez Get-Service bez -ComputerName. */
+const LOCAL_SERVICES: [string, string][] = [
+  ['Spooler', 'Print Spooler'],
+  ['Dnscache', 'DNS Client'],
+  ['LanmanWorkstation', 'Workstation'],
+  ['Netlogon', 'Netlogon'],
+  ['wuauserv', 'Windows Update'],
+];
+
 function getService(args: string[], ctx: TermCtx): TermResult {
   const ci = args.findIndex((a) => a.toLowerCase() === '-computername');
   const computer = ci >= 0 ? args[ci + 1] : getDevice(ctx.topo, ctx.host).hostname;
   const names = args.filter((a, i) => !a.startsWith('-') && (ci < 0 || i !== ci + 1)).map((a) => a.toLowerCase());
   const dev = ctx.topo.devices.find((d) => d.hostname.toLowerCase() === computer?.toLowerCase());
+  if (dev && dev.kind !== 'server' && dev.id === ctx.host) {
+    const rows = LOCAL_SERVICES.filter(([n]) => !names.length || names.includes(n.toLowerCase()));
+    if (!rows.length) return { lines: [L(`Get-Service : Cannot find any service with service name '${names[0]}'.`, 'err')] };
+    return {
+      lines: [
+        L(''),
+        L('Status   Name               DisplayName'),
+        L('------   ----               -----------'),
+        ...rows.map(([n, disp]) => {
+          const stopped = dev.services?.some((s) => s.name === n && !s.running);
+          return L(`${(stopped ? 'Stopped' : 'Running').padEnd(9)}${n.padEnd(19)}${disp}`, stopped ? 'err' : undefined);
+        }),
+        L(''),
+      ],
+    };
+  }
   if (!dev || dev.kind !== 'server') return { lines: [L(`Get-Service : Cannot open Service Control Manager on computer '${computer}'.`, 'err')] };
   if (dev.interfaces.every((i) => i.status !== 'up')) return { lines: [L(`Get-Service : Cannot open Service Control Manager on computer '${computer}'. This operation might require other privileges.`, 'err')] };
   const keys = names.length ? names : Object.keys(SERVICE_MAP);
@@ -419,6 +460,80 @@ Cached Tickets: (2)
   };
 }
 
+// ───────────────────────── stacja: konto komputera, dysk, drukarki, GPO ─────────────────────────
+function testSecureChannel(args: string[], ctx: TermCtx): TermResult {
+  const dev = getDevice(ctx.topo, ctx.host);
+  if (args.some((a) => a.toLowerCase() === '-repair')) {
+    return { lines: [L(sim(ctx, 'Symulator: naprawę wybierasz w panelu „Naprawa” (tam zobaczysz, czy to dobry pomysł).', 'Simulator: choose the repair in the "Fix" panel (it will tell you whether it is right).'), 'warn')] };
+  }
+  if (!canLocateDc(ctx.topo, ctx.host)) return { lines: [L('Test-ComputerSecureChannel : Cannot verify the secure channel for the local computer. Operation failed with: The specified domain either does not exist or could not be contacted.', 'err')] };
+  if (dev.trustBroken) return { lines: [L('WARNING: The secure channel between the local computer and the domain firma.local is broken.', 'warn'), L('False', 'err')] };
+  return { lines: [L('True', 'ok')] };
+}
+
+function getAdComputer(args: string[], ctx: TermCtx): TermResult {
+  const fail = needDc(ctx);
+  if (fail) return fail;
+  const id = args.find((a) => !a.startsWith('-'));
+  const dev = ctx.topo.devices.find((d) => d.hostname.toLowerCase() === id?.toLowerCase() && d.adComputer);
+  if (!dev) return { lines: [L(`Get-ADComputer : Cannot find an object with identity: '${id ?? ''}' under: 'DC=firma,DC=local'.`, 'err')] };
+  return {
+    lines: [
+      L(''),
+      L(`DistinguishedName : CN=${dev.hostname},${dev.adComputer!.ou}`),
+      L(`DNSHostName       : ${dev.hostname.toLowerCase()}.firma.local`),
+      L('Enabled           : True'),
+      L(`Name              : ${dev.hostname}`),
+      L('ObjectClass       : computer'),
+      L(`SamAccountName    : ${dev.hostname}$`),
+      ...(args.some((a) => a.toLowerCase() === '-properties')
+        ? [L(`OperatingSystem   : ${dev.os ?? 'Windows'}`), L(`PasswordLastSet   : ${dev.trustBroken ? '28.11.2026 06:00:13' : '10.12.2026 09:41:02'}`)]
+        : []),
+      L(''),
+    ],
+  };
+}
+
+function getVolume(_args: string[], ctx: TermCtx): TermResult {
+  const dev = getDevice(ctx.topo, ctx.host);
+  const free = dev.diskFreeGb ?? 118.4;
+  return {
+    lines: [
+      L(''),
+      L('DriveLetter FriendlyName FileSystemType DriveType HealthStatus SizeRemaining      Size'),
+      L('----------- ------------ -------------- --------- ------------ -------------      ----'),
+      L(`C           Windows      NTFS           Fixed     Healthy      ${(free.toFixed(1) + ' GB').padStart(13)}  237.5 GB`, free < 2 ? 'err' : undefined),
+      L(''),
+    ],
+  };
+}
+
+function getPrinter(_args: string[], ctx: TermCtx): TermResult {
+  const prn = getDevice(ctx.topo, 'PRN-BIURO');
+  const ip = primaryIface(prn).ip?.address ?? '10.10.20.250';
+  const online = reachIp(ctx.topo, ctx.host, ip).ok;
+  const spoolerDown = getDevice(ctx.topo, ctx.host).services?.some((s) => s.name === 'Spooler' && !s.running);
+  if (spoolerDown) return { lines: [L('Get-Printer : The spooler service is not reachable. Ensure the spooler service is running.', 'err')] };
+  return {
+    lines: [
+      L(''),
+      L('Name                     ComputerName Type  DriverName                 PortName      Shared PrinterStatus'),
+      L('----                     ------------ ----  ----------                 --------      ------ -------------'),
+      L(`Drukarka Biuro (PRN)                  Local HP Universal Printing PCL6 IP_${ip}  False  ${online ? 'Normal' : 'Offline'}`, online ? undefined : 'err'),
+      L('Microsoft Print to PDF                Local Microsoft Print To PDF     PORTPROMPT:   False  Normal'),
+      L(''),
+    ],
+  };
+}
+
+function gpupdate(args: string[], ctx: TermCtx): TermResult {
+  if (!args.some((a) => a.toLowerCase() === '/force')) return { lines: [L('Usage: gpupdate /force', 'err')] };
+  if (!userLoggedOn(ctx)) {
+    return { lines: [L('Updating policy...'), L(''), L('Computer policy could not be updated successfully. The following errors were encountered:', 'err'), L('The processing of Group Policy failed because of lack of network connectivity to a domain controller.', 'err')] };
+  }
+  return { lines: [L('Updating policy...'), L(''), L('Computer Policy update has completed successfully.', 'ok'), L('User Policy update has completed successfully.', 'ok')] };
+}
+
 export const windowsCommands: Command[] = [
   { names: ['ipconfig'], usage: 'ipconfig [/all | /renew | /release | /flushdns]', scope: 'windows', run: ipconfig },
   { names: ['ping'], usage: 'ping <nazwa | IP>', scope: 'windows', run: ping },
@@ -432,6 +547,11 @@ export const windowsCommands: Command[] = [
   { names: ['get-aduser'], usage: 'Get-ADUser <login> -Properties *', scope: 'windows', run: getAdUser },
   { names: ['get-adprincipalgroupmembership'], usage: 'Get-ADPrincipalGroupMembership <login>', scope: 'windows', run: getGroupMembership },
   { names: ['get-adgroupmember'], usage: 'Get-ADGroupMember <grupa>', scope: 'windows', run: getGroupMember },
-  { names: ['search-adaccount'], usage: 'Search-ADAccount -LockedOut', scope: 'windows', run: searchAdAccount },
-  { names: ['get-service'], usage: 'Get-Service [nazwa] -ComputerName DC01', scope: 'windows', run: getService },
+  { names: ['search-adaccount'], usage: 'Search-ADAccount -LockedOut | -AccountDisabled | -PasswordExpired', scope: 'windows', run: searchAdAccount },
+  { names: ['get-service'], usage: 'Get-Service [nazwa] [-ComputerName DC01]', scope: 'windows', run: getService },
+  { names: ['get-adcomputer'], usage: 'Get-ADComputer <nazwa> [-Properties *]', scope: 'windows', run: getAdComputer },
+  { names: ['test-computersecurechannel'], usage: 'Test-ComputerSecureChannel', scope: 'windows', run: testSecureChannel },
+  { names: ['get-volume', 'get-psdrive'], usage: 'Get-Volume', scope: 'windows', run: getVolume },
+  { names: ['get-printer'], usage: 'Get-Printer', scope: 'windows', run: getPrinter },
+  { names: ['gpupdate'], usage: 'gpupdate /force', scope: 'windows', run: gpupdate },
 ];

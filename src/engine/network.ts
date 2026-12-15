@@ -80,8 +80,11 @@ export function deriveTopology(base: Topology, faults: Fault[] = [], effects: Si
         break;
       }
       case 'serviceStopped': {
-        const s = dev(f.device)?.services?.find((x) => x.name === f.service);
+        const d = dev(f.device);
+        const s = d?.services?.find((x) => x.name === f.service);
         if (s) s.running = false;
+        // Usługa lokalna stacji (np. Spooler) – stacje nie mają listy usług w topologii
+        else if (d) d.services = [...(d.services ?? []), { name: f.service, port: 0, transport: 'TCP', running: false }];
         break;
       }
       case 'removeHelper': {
@@ -112,7 +115,22 @@ export function deriveTopology(base: Topology, faults: Fault[] = [], effects: Si
         });
         break;
       }
-      // Awarie AD (grupy, blokada konta) obsługuje engine/ad.ts – nie zmieniają topologii.
+      case 'setIp': {
+        const d = dev(f.device);
+        if (d) primaryIface(d).ip = { ...f.ip, source: 'static' };
+        break;
+      }
+      case 'diskFull': {
+        const d = dev(f.device);
+        if (d) d.diskFreeGb = 0.3;
+        break;
+      }
+      case 'trustBroken': {
+        const d = dev(f.device);
+        if (d) d.trustBroken = true;
+        break;
+      }
+      // Awarie AD (grupy, blokada, hasło, OU) obsługuje engine/ad.ts – nie zmieniają topologii.
       default:
         break;
     }
