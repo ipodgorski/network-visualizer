@@ -61,10 +61,12 @@ const getGpoReport: Command['run'] = (args, ctx) => {
     const set = POLICIES.filter((p) => POLICY_FOLDERS.find((f) => f.id === p.folder)?.scope === scope && gpo.policies?.[p.key]);
     out.push(L(scope === 'computer' ? 'Computer Configuration (Enabled)' : 'User Configuration (Enabled)'));
     if (!set.length) out.push(L('    No settings defined.', 'muted'));
+    let lastFolder = '';
     for (const p of set) {
-      const folder = POLICY_FOLDERS.find((f) => f.id === p.folder)!;
       const v = gpo.policies![p.key];
-      out.push(L(`    ${folder.path.map((x) => x.en).join('/')}`, 'muted'), L(`        ${p.name.en.padEnd(60)} ${v.state === 'enabled' ? 'Enabled' : 'Disabled'}${v.value !== undefined ? `  (${v.value})` : ''}`));
+      if (p.folder !== lastFolder) out.push(L(`    ${POLICY_FOLDERS.find((f) => f.id === p.folder)!.path.map((x) => x.en).join('/')}`, 'muted'));
+      lastFolder = p.folder;
+      out.push(L(`        ${p.name.en.padEnd(60)} ${v.state === 'enabled' ? 'Enabled' : 'Disabled'}${v.value !== undefined ? `  (${v.value})` : ''}`));
     }
     out.push(L(''));
   }

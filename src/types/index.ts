@@ -475,4 +475,4 @@ export interface Ticket {
 }
 
 /** Aplikacje na symulowanym pulpicie Windows. */
-export type DesktopApp = 'explorer' | 'taskmgr' | 'settings' | 'printers' | 'mail' | 'recycle' | 'teams' | 'onedrive' | 'events';
+export type DesktopApp = 'explorer' | 'taskmgr' | 'settings' | 'printers' | 'mail' | 'recycle' | 'teams' | 'onedrive' | 'events' | 'ncpa' | 'services' | 'devmgmt';

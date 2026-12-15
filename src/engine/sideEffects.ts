@@ -132,6 +132,10 @@ export function applySideEffect(action: string, faults: Fault[]): EffectResult {
       const { rest } = without((f) => f.type === 'flag' && f.key === 'printJobCancelled' && f.target === target);
       return { faults: [...rest, { type: 'flag', key: 'printJobCancelled', target }], reverted: false };
     }
+    case 'prn.purge': {
+      const { rest } = without((f) => f.type === 'flag' && f.key === 'printQueuePurged' && f.target === p[0]);
+      return { faults: [...rest, { type: 'flag', key: 'printQueuePurged', target: p[0] }], reverted: false };
+    }
     case 'prn.offline': {
       const { rest } = without((f) => f.type === 'flag' && f.key === 'printerOfflineMode' && f.target === p[0]);
       return { faults: [...rest, { type: 'flag', key: 'printerOfflineMode', target: p[0] }], reverted: false };
@@ -242,6 +246,7 @@ export function describeChange(f: Fault): LocalizedText {
       return t(`${f.device}: zatrzymana usługa ${f.service} – uruchom ją z powrotem`, `${f.device}: service ${f.service} stopped – start it again`);
     case 'flag':
       if (f.key === 'printJobCancelled') return t(`usunięto zadanie ${f.target} z kolejki wydruku – jego właściciel musi drukować jeszcze raz`, `deleted print job ${f.target} – its owner has to print again`);
+      if (f.key === 'printQueuePurged') return t(`usunięto wszystkie zadania z kolejki ${f.target} – ich właściciele muszą drukować jeszcze raz`, `cancelled every job in queue ${f.target} – their owners have to print again`);
       if (f.key === 'printerOfflineMode') return t(`${f.target}: drukarka zostawiona w trybie offline`, `${f.target}: printer left in offline mode`);
       return t(f.key, f.key);
     default:

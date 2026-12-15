@@ -22,12 +22,15 @@ import { fmtClock, useShift } from '../../state/shiftStore';
 import { EventViewer } from './EventViewer';
 import type { DesktopApp } from '../../types';
 import { desktopTxt as TXT } from '../../i18n/ui/desktop';
+import { desktopAdminTxt } from '../../i18n/ui/desktopAdmin';
+import { DeviceManager, NetConnections, PrintersApp, Services } from './desktop/AdminApps';
+import { netActions } from './desktop/netForm';
 
 type App = DesktopApp;
 
 type Tx = (typeof TXT)['pl'];
+type AdminTx = (typeof desktopAdminTxt)['pl'];
 type Act = (...actions: string[]) => void;
-const isIp = (v: string) => /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.test(v) && v.split('.').every((n) => +n <= 255);
 const btnCls = 'rounded border border-slate-400 bg-white px-2 py-0.5 text-[11px] hover:border-sky-500 hover:bg-sky-50';
 
 const ICONS: Record<App, ReactNode> = {
@@ -40,6 +43,9 @@ const ICONS: Record<App, ReactNode> = {
   teams: <svg viewBox="0 0 24 24" className="h-full w-full"><rect x="3" y="5" width="13" height="14" rx="2" fill="#5b5fc7" /><path d="M6.5 9 H12.5 M9.5 9 V16" stroke="#fff" strokeWidth="1.8" /><circle cx="19" cy="8" r="2.4" fill="#7b83eb" /><rect x="16.5" y="11" width="5" height="7" rx="2" fill="#7b83eb" /></svg>,
   onedrive: <svg viewBox="0 0 24 24" className="h-full w-full"><path d="M6 18 H19 A3.5 3.5 0 0 0 19 11 A5.5 5.5 0 0 0 8.5 9.5 A4.3 4.3 0 0 0 6 18 Z" fill="#0f78d4" /></svg>,
   events: <svg viewBox="0 0 24 24" className="h-full w-full"><rect x="4" y="2.5" width="16" height="19" rx="1.5" fill="#e2e8f0" /><rect x="4" y="2.5" width="16" height="4" rx="1.5" fill="#64748b" /><circle cx="8" cy="11" r="1.6" fill="#dc2626" /><path d="M11 11 H17" stroke="#94a3b8" strokeWidth="1.4" /><path d="M8 14.2 L9.6 17 H6.4 Z" fill="#f59e0b" /><path d="M11 15.5 H17" stroke="#94a3b8" strokeWidth="1.4" /></svg>,
+  ncpa: <svg viewBox="0 0 24 24" className="h-full w-full"><rect x="2" y="4" width="9" height="7" rx="1" fill="#60a5fa" /><rect x="13" y="13" width="9" height="7" rx="1" fill="#60a5fa" /><path d="M6.5 11 V16.5 H13" stroke="#e2e8f0" strokeWidth="1.6" fill="none" /><circle cx="17.5" cy="7.5" r="3" fill="#22c55e" /></svg>,
+  services: <svg viewBox="0 0 24 24" className="h-full w-full"><rect x="3" y="3" width="18" height="18" rx="2" fill="#475569" /><circle cx="12" cy="12" r="4.5" fill="none" stroke="#cbd5e1" strokeWidth="2.2" strokeDasharray="3 2" /><circle cx="12" cy="12" r="1.6" fill="#cbd5e1" /></svg>,
+  devmgmt: <svg viewBox="0 0 24 24" className="h-full w-full"><rect x="3" y="5" width="18" height="12" rx="1.5" fill="#64748b" /><rect x="5" y="7" width="14" height="8" fill="#0ea5e9" /><rect x="9" y="18" width="6" height="2" fill="#94a3b8" /><path d="M14 9 L17 12 L14 15" stroke="#fef08a" strokeWidth="1.6" fill="none" /></svg>,
 };
 
 const Bar = ({ pct, danger }: { pct: number; danger?: boolean }) => (
@@ -48,8 +54,9 @@ const Bar = ({ pct, danger }: { pct: number; danger?: boolean }) => (
   </div>
 );
 
-function Explorer({ d, x, act }: { d: DesktopState; x: Tx; act: Act }) {
+function Explorer({ d, x, ax, act }: { d: DesktopState; x: Tx; ax: AdminTx; act: Act }) {
   const [open, setOpen] = useState(false);
+  const [usbOpen, setUsbOpen] = useState(false);
   const local = d.drives.filter((v) => !v.unc);
   const net = d.drives.filter((v) => v.unc);
   const total = d.folders.reduce((a, [, gb]) => a + gb, 0);
@@ -92,6 +99,14 @@ function Explorer({ d, x, act }: { d: DesktopState; x: Tx; act: Act }) {
           ))}
         </div>
       )}
+      {d.usb !== 'none' && (
+        <button onClick={() => setUsbOpen(!usbOpen)} className="block w-64 rounded border border-transparent p-1.5 text-left hover:border-sky-300 hover:bg-sky-50">
+          <div className="font-medium">{ax.usbDrive}</div>
+          <Bar pct={35} />
+          <div className="text-slate-500">20,9 GB {x.free} 29,8 GB</div>
+        </button>
+      )}
+      {d.usb !== 'none' && usbOpen && <p className={`rounded border p-2 ${d.usb === 'blocked' ? 'border-red-300 bg-red-50 text-red-800' : 'border-slate-300 bg-white'}`}>{d.usb === 'blocked' ? ax.usbDenied : ax.usbFiles}</p>}
       <h4 className="font-semibold text-slate-700">{x.netDrives}</h4>
       {net.length === 0 ? (
         <p className="text-slate-500">{x.noNetDrives}</p>
@@ -108,6 +123,26 @@ function Explorer({ d, x, act }: { d: DesktopState; x: Tx; act: Act }) {
     </div>
   );
 }
+
+/** Polecenia okna „Uruchom” (Win+R) → aplikacje pulpitu. */
+const RUN: Record<string, App> = {
+  'ncpa.cpl': 'ncpa',
+  'control netconnections': 'ncpa',
+  'services.msc': 'services',
+  'devmgmt.msc': 'devmgmt',
+  'hdwwiz.cpl': 'devmgmt',
+  eventvwr: 'events',
+  'eventvwr.msc': 'events',
+  taskmgr: 'taskmgr',
+  'control printers': 'printers',
+  'ms-settings:printers': 'printers',
+  'ms-settings:': 'settings',
+  'ms-settings:network': 'settings',
+  explorer: 'explorer',
+  'explorer.exe': 'explorer',
+  outlook: 'mail',
+  'outlook.exe': 'mail',
+};
 
 const PROCS: [string, number, number][] = [
   ['Microsoft Outlook', 1.2, 212],
@@ -195,14 +230,8 @@ function NetEdit({ d, x, act, dnsManual, onClose }: { d: DesktopState; x: Tx; ac
   const [err, setErr] = useState('');
   const dnsM = mode === 'static' ? 'manual' : dnsMode;
   const save = () => {
-    const dnsList = [dns1, dns2].map((v) => v.trim()).filter(Boolean);
-    const toCheck = [...(mode === 'static' ? [ip, mask, ...(gw ? [gw] : [])] : []), ...(dnsM === 'manual' ? dnsList : [])];
-    if (toCheck.some((v) => !isIp(v.trim())) || (dnsM === 'manual' && !dnsList.length) || (mode === 'static' && !ip)) return setErr(x.badIp);
-    const acts: string[] = [];
-    if (mode === 'dhcp' && n.mode === 'static') acts.push(`net.dhcp:${d.host}`);
-    if (mode === 'static' && (n.mode !== 'static' || ip !== n.ip || gw !== (n.gateway ?? ''))) acts.push(`net.static:${d.host}:${ip.trim()}`);
-    if (dnsM === 'auto' && dnsManual) acts.push(`net.dnsauto:${d.host}`);
-    if (dnsM === 'manual' && dnsList.join(',') !== n.dns.join(',')) acts.push(`net.dns:${d.host}:${dnsList.join(',')}`);
+    const acts = netActions(d, { mode, ip, mask, gw, dnsMode, dns1, dns2 }, dnsManual);
+    if (!acts) return setErr(x.badIp);
     if (acts.length) act(...acts);
     onClose();
   };
@@ -449,31 +478,6 @@ function OneDrive({ d, x, act }: { d: DesktopState; x: Tx; act: Act }) {
   );
 }
 
-function Printers({ d, x }: { d: DesktopState; x: Tx }) {
-  const st = d.printer.status;
-  const label = { ready: x.prnReady, offline: x.prnOffline, jam: x.prnJam, spooler: x.prnSpooler }[st];
-  return (
-    <div className="space-y-2 bg-white p-3 text-[12px]">
-      <div className="flex items-center gap-2 rounded border border-slate-300 p-2">
-        <div className="h-8 w-8">{ICONS.printers}</div>
-        <div>
-          <div className="font-semibold">Drukarka Biuro (PRN-BIURO)</div>
-          <div className={st === 'ready' ? 'text-slate-600' : 'text-red-700'}>{label}</div>
-        </div>
-      </div>
-      {st !== 'spooler' && (
-        <div>
-          <div className="font-semibold text-slate-700">{x.queue}</div>
-          <div className="flex justify-between border-b border-slate-200 py-1">
-            <span>Umowa_klient.docx</span>
-            <span className={st === 'ready' ? '' : 'text-red-700'}>{st === 'ready' ? '—' : x.printing}</span>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
 function Mail({ d, x, lt }: { d: DesktopState; x: Tx; lt: (t: { pl: string; en: string }) => string }) {
   const [sel, setSel] = useState(0);
   const m = d.mails[sel];
@@ -514,6 +518,7 @@ interface Win {
 export function WindowsDesktop() {
   const { lt, lang } = useT();
   const x = TXT[lang];
+  const ax = desktopAdminTxt[lang];
   const hd = useHelpdesk();
   const shift = useShift();
   const ticket = getTicket(hd.ticketId);
@@ -534,6 +539,9 @@ export function WindowsDesktop() {
   }, []);
   const [wins, setWins] = useState<Win[]>([]);
   const [startOpen, setStartOpen] = useState(false);
+  const [runOpen, setRunOpen] = useState(false);
+  const [runText, setRunText] = useState('');
+  const [runErr, setRunErr] = useState('');
   const [dismissed, setDismissed] = useState<number[]>([]);
   const [logonDismissed, setLogonDismissed] = useState(false);
   const [toast, setToast] = useState<Line[] | null>(null);
@@ -582,6 +590,18 @@ export function WindowsDesktop() {
   };
   const clock = shift.mode === 'timed' ? fmtClock(shift.minutes) : now.toLocaleTimeString(lang === 'pl' ? 'pl-PL' : 'en-GB', { hour: '2-digit', minute: '2-digit' });
   const apps: App[] = ['explorer', 'recycle', 'mail', 'teams', 'onedrive', 'settings', 'taskmgr', 'printers', 'events'];
+  const adminApps: App[] = ['ncpa', 'services', 'devmgmt'];
+  const runCmd = () => {
+    const cmd = runText.trim().toLowerCase();
+    const app = RUN[cmd];
+    if (app) {
+      setRunOpen(false);
+      setRunText('');
+      setRunErr('');
+      return open(app);
+    }
+    setRunErr(/^(cmd|powershell|pwsh)(\.exe)?$/.test(cmd) ? x.runTerminal : `${x.runNotFound} „${runText.trim()}”.`);
+  };
 
   const header = (
     <div className="absolute inset-x-0 top-0 z-[60] flex items-center justify-between gap-2 bg-black/55 px-2.5 py-1 text-[11px] text-slate-200 backdrop-blur">
@@ -679,10 +699,13 @@ export function WindowsDesktop() {
                   </button>
                 </div>
                 <div className="scrollbar-thin min-h-0 overflow-auto">
-                  {w.app === 'explorer' && <Explorer d={d} x={x} act={act} />}
+                  {w.app === 'explorer' && <Explorer d={d} x={x} ax={ax} act={act} />}
                   {w.app === 'taskmgr' && <TaskMgr d={d} x={x} act={act} />}
                   {w.app === 'settings' && <Settings d={d} x={x} act={act} dnsManual={dnsManual} />}
-                  {w.app === 'printers' && <Printers d={d} x={x} />}
+                  {w.app === 'printers' && <PrintersApp d={d} a={ax} act={act} lang={lang} statusLabel={{ ready: x.prnReady, offline: x.prnOffline, jam: x.prnJam, spooler: x.prnSpooler }[d.printer.status]} legacyJob="Umowa_klient.docx" />}
+                  {w.app === 'ncpa' && <NetConnections d={d} a={ax} act={act} lang={lang} dnsManual={dnsManual} />}
+                  {w.app === 'services' && <Services d={d} a={ax} act={act} lang={lang} />}
+                  {w.app === 'devmgmt' && <DeviceManager d={d} a={ax} act={act} lang={lang} />}
                   {w.app === 'mail' && <Mail d={d} x={x} lt={lt} />}
                   {w.app === 'recycle' && <p className="bg-white p-4 text-[12px] text-slate-500">{x.empty}</p>}
                   {w.app === 'teams' && <Teams d={d} x={x} act={act} />}
@@ -728,6 +751,25 @@ export function WindowsDesktop() {
             </AnimatePresence>
           </div>
 
+          {/* Uruchom (Win+R) */}
+          {runOpen && (
+            <div role="dialog" aria-label={x.run} className="absolute bottom-11 left-2 z-[58] w-[min(22rem,calc(100%-1rem))] rounded-lg border border-slate-400 bg-slate-100 p-3 text-[12px] text-slate-800 shadow-2xl">
+              <div className="mb-1 flex items-center justify-between font-semibold">
+                {x.run}
+                <button aria-label="close" onClick={() => setRunOpen(false)} className="px-1 hover:bg-red-500 hover:text-white">
+                  <XIcon size={13} />
+                </button>
+              </div>
+              <p className="mb-1.5 text-[11px] text-slate-600">{x.runHint}</p>
+              <form onSubmit={(e) => (e.preventDefault(), runCmd())} className="flex items-center gap-1.5">
+                <span>{x.runOpen}</span>
+                <input autoFocus value={runText} onChange={(e) => (setRunText(e.target.value), setRunErr(''))} aria-label={x.runOpen} className="min-w-0 flex-1 rounded-sm border border-slate-400 bg-white px-1.5 py-0.5 font-mono" />
+                <button type="submit" className="rounded bg-sky-600 px-3 py-0.5 text-white hover:bg-sky-700">{x.ok}</button>
+              </form>
+              {runErr && <p className="mt-1 text-[11px] text-red-700">{runErr}</p>}
+            </div>
+          )}
+
           {/* Menu Start */}
           {startOpen && (
             <div className="absolute bottom-10 left-1/2 z-[58] w-64 -translate-x-1/2 rounded-lg border border-slate-600 bg-slate-800/95 p-2 text-[12px] text-slate-100 shadow-2xl">
@@ -739,6 +781,18 @@ export function WindowsDesktop() {
                   </button>
                 ))}
               </div>
+              <div className="mt-2 border-t border-slate-600 pt-1.5 text-[10.5px] uppercase tracking-wide text-slate-400">{x.adminTools}</div>
+              <div className="grid grid-cols-3 gap-1">
+                {adminApps.map((a) => (
+                  <button key={a} onClick={() => open(a)} className="flex flex-col items-center gap-1 rounded p-1.5 hover:bg-white/10">
+                    <span className="h-6 w-6">{ICONS[a]}</span>
+                    <span className="text-center text-[10.5px] leading-tight">{x.apps[a]}</span>
+                  </button>
+                ))}
+              </div>
+              <button onClick={() => (setStartOpen(false), setRunOpen(true))} className="mt-1 w-full rounded px-1.5 py-1 text-left hover:bg-white/10">
+                ▶ {x.run} <span className="text-slate-400">(Win+R)</span>
+              </button>
               <div className="mt-2 flex items-center gap-1.5 border-t border-slate-600 pt-1.5 text-slate-300">
                 <User size={13} /> {d.displayName}
               </div>

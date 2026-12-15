@@ -227,6 +227,60 @@ describe('UI – praca nad zgłoszeniem', () => {
   });
 });
 
+describe('UI – narzędzia administracyjne na pulpicie', () => {
+  it('kolejka wydruku: odznaczenie trybu offline naprawia zgłoszenie', async () => {
+    useLevels.setState({ unlockAll: true });
+    openHelpDesk();
+    act(() => useHelpdesk.getState().openTicket('printer-queue', 'offline-mode', 0));
+    await screen.findByText(/drukarka stoi/);
+    act(() => useHelpdesk.getState().setDiagnosis('v:offline-mode'));
+    fireEvent.click(await screen.findByRole('tab', { name: /Pulpit/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Drukarki i skanery/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Otwórz kolejkę' }));
+    expect(screen.getAllByText('Faktura_FV_1203.pdf').length).toBe(3);
+    fireEvent.click(screen.getByRole('button', { name: 'Drukarka' }));
+    fireEvent.click(screen.getByRole('button', { name: /Użyj drukarki w trybie offline/ }));
+    expect(useHelpdesk.getState().actionsDone).toContain('prn.online:PC-BIURO-01');
+    expect(useHelpdesk.getState().fixedPending).toBe(true);
+  });
+
+  it('Uruchom → services.msc: zatrzymanie bufora wydruku zostaje w systemie', async () => {
+    useLevels.setState({ unlockAll: true });
+    openHelpDesk();
+    act(() => useHelpdesk.getState().openTicket('printer-queue', 'stuck-job', 0));
+    await screen.findByText(/drukarka stoi/);
+    fireEvent.click(await screen.findByRole('tab', { name: /Pulpit/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    fireEvent.click(screen.getByRole('button', { name: /Uruchom…/ }));
+    fireEvent.change(screen.getByLabelText('Otwórz:'), { target: { value: 'services.msc' } });
+    fireEvent.click(screen.getByRole('button', { name: 'OK' }));
+    fireEvent.click(screen.getByText('Bufor wydruku'));
+    fireEvent.click(screen.getByRole('button', { name: 'Zatrzymaj usługę' }));
+    expect(useHelpdesk.getState().sessionFaults).toContainEqual({ type: 'serviceStopped', device: 'PC-BIURO-01', service: 'Spooler' });
+  });
+
+  it('Połączenia sieciowe → klasyczne okno IPv4 przywraca adres z DHCP', async () => {
+    useLevels.setState({ unlockAll: true });
+    openHelpDesk();
+    act(() => useHelpdesk.getState().openTicket('static-ip', undefined, 0));
+    await screen.findByText(/Po wizycie serwisanta/);
+    act(() => useHelpdesk.getState().setDiagnosis(`v:${useHelpdesk.getState().variantId}`));
+    fireEvent.click(await screen.findByRole('tab', { name: /Pulpit/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    fireEvent.click(screen.getByRole('button', { name: /Połączenia sieciowe/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Ethernet/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Stan' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Szczegóły…' }));
+    expect(screen.getByText('Protokół DHCP włączony').nextSibling?.textContent).toBe('Nie');
+    fireEvent.click(screen.getByRole('button', { name: 'Właściwości' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Właściwości' }).at(-1)!);
+    fireEvent.click(screen.getByLabelText(/Uzyskaj adres IP automatycznie/));
+    fireEvent.click(screen.getByLabelText(/Uzyskaj adres serwera DNS automatycznie/));
+    fireEvent.click(screen.getByRole('button', { name: 'OK' }));
+    expect(useHelpdesk.getState().actionsDone).toContain('net.dhcp:PC-KSIEG-02');
+  });
+});
+
 describe('UI – samouczek i język', () => {
   it('samouczek startuje i sam przechodzi dalej po powitaniu', async () => {
     openHelpDesk();

@@ -64,6 +64,8 @@ export interface DesktopState {
   access: 'remote' | 'desk';
   logon: LocalizedText | null;
   net: {
+    /** Nazwa karty i model (Połączenia sieciowe, Menedżer urządzeń). */
+    adapter: { name: string; model: string; mac: string };
     connected: boolean;
     mode: 'dhcp' | 'static' | 'apipa' | 'none';
     ip?: string;
@@ -180,6 +182,7 @@ export function desktopState(topo: Topology, ad: ActiveDirectory, host: DeviceId
     access: fromTech ? 'remote' : 'desk',
     logon: power === 'on' ? logon : null,
     net: {
+      adapter: { name: laptop ? 'Wi-Fi' : 'Ethernet', model: laptop ? 'Intel(R) Wi-Fi 6 AX201 160MHz' : 'Intel(R) Ethernet Connection (7) I219-LM', mac: (nic.mac ?? '').toUpperCase().replace(/:/g, '-') },
       connected,
       mode: !connected || !ip ? 'none' : ip.source,
       ip: connected ? ip?.address : undefined,

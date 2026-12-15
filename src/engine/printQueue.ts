@@ -39,7 +39,7 @@ const OFFLINE: Omit<PrintJob, 'owner'>[] = [
   { id: 3, document: 'Faktura_FV_1203.pdf', pages: 1, size: '182 KB', submitted: '10:05', status: 'offline' },
 ];
 
-const cancelled = (faults: Fault[], queue: string, id: number) => !!flagOf(faults, 'printJobCancelled', `${queue}:${id}`);
+const cancelled = (faults: Fault[], queue: string, id: number) => !!flagOf(faults, 'printJobCancelled', `${queue}:${id}`) || !!flagOf(faults, 'printQueuePurged', queue);
 
 /** Zadania we wspólnej kolejce na FS01. */
 export function serverJobs(faults: Fault[]): PrintJob[] {
