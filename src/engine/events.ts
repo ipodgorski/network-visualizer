@@ -31,6 +31,7 @@ interface EvCtx {
 }
 
 const flagOn = (faults: Fault[], key: string, target: string) => faults.some((f) => f.type === 'flag' && f.key === key && f.target === target);
+const flagVal = (faults: Fault[], key: string, target: string) => faults.find((f): f is Fault & { type: 'flag' } => f.type === 'flag' && f.key === key && f.target === target)?.value;
 const pcOf = (topo: Topology, sam: string) => topo.devices.find((d) => d.loggedOnUser === sam)?.hostname ?? 'PC-NIEZNANY';
 
 /** Zdarzenia z jednego komputera, od najnowszego. */
@@ -73,6 +74,17 @@ export function eventsFor(c: EvCtx, deviceId: DeviceId, log?: EventLogName): Win
       add({ log: 'System', time: '07:40:02', level: 'Information', source: 'Service Control Manager', id: 7040, message: 'The start type of the Windows Update service was changed from automatic start to disabled.' });
       add({ log: 'System', time: '07:40:03', level: 'Information', source: 'Service Control Manager', id: 7036, message: 'The Windows Update service entered the stopped state.' });
     }
+    if (stopped('W32Time')) {
+      add({ log: 'System', time: '07:40:05', level: 'Information', source: 'Service Control Manager', id: 7040, message: 'The start type of the Windows Time service was changed from auto start to disabled.' });
+      add({ log: 'System', time: '07:40:06', level: 'Information', source: 'Service Control Manager', id: 7036, message: 'The Windows Time service entered the stopped state.' });
+    }
+    if (stopped('WSearch')) add({ log: 'System', time: '07:40:08', level: 'Information', source: 'Service Control Manager', id: 7040, message: 'The start type of the Windows Search service was changed from auto start to disabled.' });
+    const peer = flagVal(c.faults, 'ntpSource', deviceId);
+    if (peer) {
+      add({ log: 'System', time: '07:05:12', level: 'Warning', source: 'Microsoft-Windows-Time-Service', id: 47, message: `Time Provider NtpClient: No valid response has been received from manually configured peer ${peer},0x8 after 8 attempts to contact it. This peer will be discarded as a time source and NtpClient will attempt to discover a new peer with this DNS name. The error was: The peer is unreachable.` });
+      add({ log: 'System', time: '07:20:12', level: 'Warning', source: 'Microsoft-Windows-Time-Service', id: 36, message: "The time service has not synchronized the system time for 86400 seconds because none of the time service providers provided a usable time stamp. Run 'w32tm /resync' to force an instant time synchronization." });
+    }
+    if (flagVal(c.faults, 'tempProfile', deviceId)) add({ log: 'Application', time: '07:57:02', level: 'Error', source: 'Microsoft-Windows-User Profiles Service', id: 1511, message: 'Windows cannot find the local profile and is logging you on with a temporary profile. Changes you make to this profile will be lost when you log off.' });
     if (flagOn(c.faults, 'updatePendingReboot', deviceId)) {
       add({ log: 'System', time: '07:15:51', level: 'Information', source: 'Microsoft-Windows-WindowsUpdateClient', id: 19, message: 'Installation Successful: Windows successfully installed the following update: 2026-12 Cumulative Update for Windows 11 for x64-based Systems' });
       add({ log: 'System', time: '07:16:02', level: 'Information', source: 'Microsoft-Windows-Kernel-Power', id: 42, message: 'The system is entering sleep. Sleep Reason: Application API' });
@@ -108,6 +120,21 @@ export function eventsFor(c: EvCtx, deviceId: DeviceId, log?: EventLogName): Win
       }
       if (f.type === 'removeFromGroup') {
         add({ log: 'Security', time: '07:47:21', level: 'Audit Success', source: 'Microsoft-Windows-Security-Auditing', id: 4729, message: `A member was removed from a security-enabled global group. Member: ${f.user}  Group: Group Name: ${f.group}` });
+      }
+      if (f.type === 'flag' && f.key === 'clockSkew') {
+        const d = c.topo.devices.find((x) => x.id === f.target);
+        if (d) ['09:58:14', '10:02:40', '10:03:05'].forEach((tm) => add({ log: 'Security', time: tm, level: 'Audit Failure', source: 'Microsoft-Windows-Security-Auditing', id: 4771, message: `Kerberos pre-authentication failed. Account Name: ${d.loggedOnUser ?? '?'}  Client Address: ::ffff:${primaryIface(d).ip?.address ?? '?'}  Failure Code: 0x25 (clock skew too great)` }));
+      }
+      if (f.type === 'flag' && f.key === 'dhcpScopeFull') {
+        const scope = `10.10.${f.target}.0`;
+        add({ log: 'System', time: '09:12:40', level: 'Warning', source: 'Microsoft-Windows-DHCP-Server', id: 1020, message: `Scope, ${scope}, for IPv4 is 100 percent full with only 0 IP addresses remaining.` });
+        ['09:40:02', '09:52:31', '10:04:18'].forEach((tm) => add({ log: 'System', time: tm, level: 'Warning', source: 'Microsoft-Windows-DHCP-Server', id: 1063, message: `There are no IP addresses available for lease in the scope or superscope "${scope}".` }));
+      }
+      if (f.type === 'flag' && f.key === 'npsReject') {
+        ['10:21:10', '10:22:02', '10:23:31', '10:24:05'].forEach((tm) => add({ log: 'Security', time: tm, level: 'Audit Failure', source: 'Microsoft-Windows-Security-Auditing', id: 6273, message: `Network Policy Server denied access to a user. Account Name: FIRMA\\${f.target}  NAS Identifier: AP-01  Authentication Type: PEAP  Reason Code: 16  Reason: Authentication failed due to a user credentials mismatch. Either the user name provided does not map to an existing user account or the password was incorrect.` }));
+      }
+      if (f.type === 'flag' && f.key === 'npsCertExpired') {
+        add({ log: 'System', time: '00:00:12', level: 'Warning', source: 'Microsoft-Windows-CertificateServicesClient-AutoEnrollment', id: 64, message: 'Certificate for local system with Thumbprint 3f 9a 1c 7e 52 d0 88 4b a1 6c 2e 90 77 13 f5 c4 08 de 21 9b is about to expire or already expired.' });
       }
       if (f.type === 'trustBroken') {
         const h = getDevice(c.topo, f.device).hostname;

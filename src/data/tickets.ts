@@ -7,6 +7,8 @@
 import type { Ticket } from '../types';
 import { moreTickets } from './ticketsMore';
 import { cloudTickets } from './ticketsCloud';
+import { extraTickets } from './ticketsExtra';
+import { securityTickets } from './ticketsSecurity';
 import { applyMeta } from './ticketMeta';
 
 const baseTickets: Ticket[] = [
@@ -276,4 +278,4 @@ const baseTickets: Ticket[] = [
 ];
 
 /** Wszystkie zgłoszenia trybu Help Desk (podstawowe + rozszerzone). */
-export const tickets: Ticket[] = applyMeta([...baseTickets, ...moreTickets, ...cloudTickets]);
+export const tickets: Ticket[] = applyMeta([...baseTickets, ...moreTickets, ...cloudTickets, ...extraTickets, ...securityTickets]);

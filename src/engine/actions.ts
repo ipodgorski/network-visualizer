@@ -68,6 +68,9 @@ export function describeAction(action: string): LocalizedText {
     case 'pc.movevideos': return T(`${a}: przeniesiono nagrania na serwer`, `${a}: moved recordings to the server`);
     case 'pc.cleanmgr': return T(`${a}: oczyszczanie dysku`, `${a}: disk cleanup`);
     case 'pc.delwinsxs': return T(`${a}: usunięto C:\\Windows\\WinSxS`, `${a}: deleted C:\\Windows\\WinSxS`);
+    case 'pc.kill': return T(`${p[0]}: zakończono proces ${p[1]}`, `${p[0]}: ended process ${p[1]}`);
+    case 'pc.timesync': return T(`${a}: synchronizacja czasu (w32tm /resync)`, `${a}: time sync (w32tm /resync)`);
+    case 'pc.ntpdomain': return T(`${a}: źródło czasu = kontroler domeny`, `${a}: time source = domain controller`);
     case 'pc.localadmin': return T(`${p[0]}: ${p[1]} w lokalnych administratorach`, `${p[0]}: ${p[1]} added to local admins`);
     case 'pc.display': return T(`Tryb ekranu: ${a}`, `Display mode: ${a}`);
     case 'pc.camera': return T('Włączono dostęp do kamery', 'Enabled camera access');

@@ -99,6 +99,8 @@ const LOCAL_SERVICES: [string, string][] = [
   ['LanmanWorkstation', 'Stacja robocza / Workstation'],
   ['Netlogon', 'Netlogon'],
   ['wuauserv', 'Windows Update'],
+  ['WSearch', 'Wyszukiwanie / Windows Search'],
+  ['W32Time', 'Czas systemu Windows / Windows Time'],
 ];
 
 export function desktopState(topo: Topology, ad: ActiveDirectory, host: DeviceId, user: string, ov: DeskOverride = {}): DesktopState {

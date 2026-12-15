@@ -60,9 +60,11 @@ function ipconfig(args: string[], ctx: TermCtx): TermResult {
   if (flag === '/renew') {
     if (nic.ip?.source === 'static') return { lines: [L('Windows IP Configuration'), L(''), L('The operation failed as no adapter is in the state permissible for this operation.', 'err')], effects: { action: `pc.renew:${ctx.host}` } };
     const r = dhcpRequest(ctx.topo, ctx.host);
-    if (!r.ok) {
+    // Pełna pula: serwer dostaje DHCPDISCOVER, ale nie ma czego zaoferować – klient czeka do przekroczenia czasu
+    const poolFull = r.ok && (ctx.faults ?? []).some((f) => f.type === 'flag' && f.key === 'dhcpScopeFull' && f.target === String(r.scopeVlan));
+    if (!r.ok || poolFull) {
       const msg =
-        r.reason === 'media'
+        !r.ok && r.reason === 'media'
           ? 'An error occurred while renewing interface Ethernet : The media is disconnected.'
           : 'An error occurred while renewing interface Ethernet : unable to contact your DHCP server. Request has timed out.';
       return { lines: [L('Windows IP Configuration'), L(''), L(msg, 'err')], effects: { action: `pc.renew:${ctx.host}` } };
@@ -402,6 +404,8 @@ const LOCAL_SERVICES: [string, string][] = [
   ['LanmanWorkstation', 'Workstation'],
   ['Netlogon', 'Netlogon'],
   ['wuauserv', 'Windows Update'],
+  ['WSearch', 'Windows Search'],
+  ['W32Time', 'Windows Time'],
 ];
 
 function getService(args: string[], ctx: TermCtx): TermResult {

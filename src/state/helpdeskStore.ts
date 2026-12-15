@@ -237,7 +237,12 @@ export const useHelpdesk = create<HelpdeskState>((set, get) => {
     const en = useUi.getState().lang === 'en';
     const done = [...s.actionsDone, action];
     const fixes = matchFixes(t, done, action);
-    if (!fixes.length) {
+    // Dopasowana zła naprawa może być tylko częścią właściwej (np. hasło + sesje, a do zrobienia zostaje jeszcze reguła w skrzynce).
+    // Wtedy to krok właściwej naprawy, a nie błąd.
+    const correct = t.fixes.find((f) => f.id === v.correctFix);
+    const within = (set: string[]) => fixes.every((w) => w.actions?.some((ws) => ws.every((x) => set.some((y) => sameAction(x, y)))));
+    const stepOfCorrect = !!fixes.length && !fixes.some((f) => f.id === v.correctFix) && !!correct?.actions?.some((set) => set.some((a) => sameAction(a, action)) && within(set));
+    if (!fixes.length || stepOfCorrect) {
       const partial = isPartOfFix(t, action);
       const dup = s.actionsDone.some((a) => sameAction(a, action));
       set({ actionsDone: dup ? s.actionsDone : done, extraActions: partial || dup ? s.extraActions : [...s.extraActions, action] });

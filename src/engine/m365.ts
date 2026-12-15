@@ -155,11 +155,27 @@ export function deriveCloud(faults: Fault[] = []): CloudState {
         }
         break;
       case 'vpnMfaTimeout':
-        if (u) u.signIns.unshift({ time: '08:52', app: 'VPN (Azure VPN)', where: 'Dom, Polska', ip: '83.24.101.7', ok: false, detail: T('MFA: powiadomienie nie zostało zatwierdzone w czasie (timeout)', 'MFA: the prompt was not approved in time (timeout)') });
+        if (u) u.signIns.unshift({ time: '08:52', app: 'VPN firmy (R1, IKEv2)', where: 'Dom, Polska', ip: '83.24.101.7', ok: false, detail: T('MFA: powiadomienie nie zostało zatwierdzone w czasie (timeout)', 'MFA: the prompt was not approved in time (timeout)') });
         break;
       case 'vpnPasswordExpired':
-        if (u) u.signIns.unshift({ time: '08:52', app: 'VPN (Azure VPN)', where: 'Dom, Polska', ip: '83.24.101.7', ok: false, detail: T('Hasło wygasło – logowanie odrzucone', 'Password expired – sign-in rejected') });
+        if (u) u.signIns.unshift({ time: '08:52', app: 'VPN firmy (R1, IKEv2)', where: 'Dom, Polska', ip: '83.24.101.7', ok: false, detail: T('Hasło wygasło – logowanie odrzucone', 'Password expired – sign-in rejected') });
         break;
+      case 'mfaFatigue':
+        if (u) {
+          // Atak „zmęczenia MFA”: hasło jest dobre, napastnik zasypuje użytkownika prośbami o zatwierdzenie
+          if (f.value === 'approved') {
+            u.signIns.unshift({ time: '10:31', app: 'Outlook Web', where: 'Frankfurt, Niemcy', ip: '45.137.21.9', ok: true, risky: true, detail: T('MFA zatwierdzone przez użytkownika po serii odrzuceń – logowanie udane', 'MFA approved by the user after a series of denials – sign-in succeeded') });
+            u.sessions = 3;
+          }
+          ['10:29', '10:24', '10:18', '10:11', '10:05'].forEach((time) => u.signIns.unshift({ time, app: 'Outlook Web', where: 'Frankfurt, Niemcy', ip: '45.137.21.9', ok: false, risky: true, detail: T('Hasło poprawne. MFA: odrzucone przez użytkownika', 'Password correct. MFA: denied by the user') }));
+          u.signIns.sort((a, b) => b.time.localeCompare(a.time));
+        }
+        break;
+      case 'deviceLost': {
+        const d = s.devices.find((x) => x.id === f.target);
+        if (d) d.lastSync = `${T('wczoraj', 'yesterday').pl} ${f.value ?? ''}`.trim();
+        break;
+      }
       case 'mbxNoAccess': {
         const [mbx, sam] = f.target.split(':');
         const m = s.mailboxes.find((x) => x.id === mbx);

@@ -16,6 +16,10 @@ export interface TermSession {
   cfgIface?: string;
   /** Konta utworzone w tej sesji (New-ADUser) – żeby Add-ADGroupMember je znalazł. */
   created?: string[];
+  /** Komputery, którym w tej sesji ustawiono źródło czasu z domeny (w32tm /config /syncfromflags:domhier). */
+  ntpDomain?: string[];
+  /** Procesy zakończone w tej sesji (taskkill), jako „KOMPUTER:program.exe”. */
+  killed?: string[];
 }
 
 export interface TermCtx {

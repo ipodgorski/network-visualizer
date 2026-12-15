@@ -369,6 +369,66 @@ export const KB: KbArticle[] = [
       t('Przyczyna i rozwiązanie – konkretnie, bez „naprawione”.', 'Cause and solution – specific, not just "fixed".'),
     ],
   },
+  {
+    id: 'office-apps',
+    title: t('Outlook, Excel, Teams i profil Windows – typowe usterki', 'Outlook, Excel, Teams and the Windows profile – common faults'),
+    intro: t('Zanim przeinstalujesz program, ustal, czy problem ma jedna osoba, czy wszyscy – i co dokładnie mówi komunikat.', 'Before reinstalling anything, find out whether one person or everyone has the problem – and what the message says exactly.'),
+    steps: [
+      t('Excel „zablokowany do edycji przez…” – nazwisko mówi, kogo szukać. Jeśli przez samą zgłaszającą osobę: w tle wisi zawieszony Excel (tasklist / taskkill).', 'Excel "locked for editing by…" – the name tells you who to look for. If it is the caller herself: a hung Excel sits in the background (tasklist / taskkill).'),
+      t('Outlook nic nie znajduje – wyszukiwanie zależy od usługi Windows Search (WSearch) i indeksu. Po nowym profilu indeks buduje się kilka godzin.', 'Outlook finds nothing – search depends on the Windows Search service (WSearch) and its index. After a new profile the index takes a few hours.'),
+      t('Teams biały ekran – działa w przeglądarce i u innych? Reset aplikacji. Nie działa nikomu? Kondycja usług w centrum administracyjnym = awaria Microsoftu, informujesz ludzi.', 'Teams white screen – works in the browser and for others? Reset the app. Fails for everyone? Service health in the admin centre = a Microsoft outage, inform people.'),
+      t('Profil tymczasowy – pliki zwykle są w C:\\Users\\login. Restart pomaga, gdy profil był zablokowany; wpis „.bak” w ProfileList naprawia się w rejestrze. Nigdy nie kasuj profilu ani konta.', 'Temporary profile – the files are usually in C:\\Users\\login. A restart helps when the profile was locked; a ".bak" entry in ProfileList is fixed in the registry. Never delete the profile or the account.'),
+    ],
+    cmds: [
+      ['tasklist /v', t('programy działające w tle, z kolumną „Not Responding”', 'programs running in the background, with a "Not Responding" column')],
+      ['taskkill /im excel.exe /f', t('zakończ zawieszony program', 'end a hung program')],
+      ['Get-Service WSearch', t('czy działa usługa wyszukiwania', 'is the search service running')],
+    ],
+  },
+  {
+    id: 'time-kerberos',
+    title: t('Czas w domenie i Kerberos', 'Time in the domain and Kerberos'),
+    intro: t('Logowanie w domenie (Kerberos) wymaga zgodnych zegarów: komputer i kontroler domeny mogą się różnić najwyżej o 5 minut.', 'Domain sign-in (Kerberos) needs matching clocks: the PC and the domain controller may differ by at most 5 minutes.'),
+    steps: [
+      t('Objaw: „Istnieje różnica w czasie i/lub dacie między klientem a serwerem”, a na DC01 zdarzenie 4771 z kodem 0x25.', 'Symptom: "There is a time and/or date difference between the client and server", and event 4771 with code 0x25 on DC01.'),
+      t('Komputery w domenie biorą czas z kontrolera domeny (DC01), a DC01 – z wiarygodnego serwera w internecie.', 'Domain PCs take time from the domain controller (DC01), and DC01 from a trusted internet server.'),
+      t('Sprawdź usługę Czas systemu Windows (W32Time) i źródło czasu: w32tm /query /status. „Local CMOS Clock” = komputer się nie synchronizuje.', 'Check the Windows Time service (W32Time) and the time source: w32tm /query /status. "Local CMOS Clock" = the PC is not syncing.'),
+      t('Nie ustawiaj godziny ręcznie i nie zwiększaj tolerancji w zasadach domeny – napraw źródło czasu.', 'Do not set the time by hand or raise the tolerance in domain policy – fix the time source.'),
+    ],
+    cmds: [
+      ['w32tm /query /status', t('skąd komputer bierze czas i kiedy ostatnio się zsynchronizował', 'where the PC gets time and when it last synced')],
+      ['w32tm /stripchart /computer:dc01 /samples:3', t('o ile zegar różni się od DC01', 'how far the clock is from DC01')],
+      ['w32tm /config /syncfromflags:domhier /update', t('bierz czas z domeny', 'take time from the domain')],
+      ['nltest /sc_verify:firma.local', t('czy relacja zaufania z domeną działa', 'is the trust with the domain working')],
+    ],
+  },
+  {
+    id: 'wifi-8021x',
+    title: t('Wi-Fi firmowe (802.1X) i DHCP dla Wi-Fi', 'Company Wi-Fi (802.1X) and DHCP for Wi-Fi'),
+    intro: t('Sieć „Firma” to WPA2-Enterprise: każdy loguje się swoim kontem domenowym, a sprawdza to serwer RADIUS (NPS na DC01). Goście mają osobną sieć z jednym hasłem.', 'The "Firma" network is WPA2-Enterprise: everyone signs in with their own domain account, checked by the RADIUS server (NPS on DC01). Guests have a separate network with one password.'),
+    steps: [
+      t('Jedna osoba nie może się połączyć – zwykle stare hasło zapisane w profilu Wi-Fi po zmianie hasła. Zapomnij sieć i połącz ponownie. Uwaga na blokadę konta po 5 próbach.', 'One person cannot connect – usually an old password saved in the Wi-Fi profile after a change. Forget the network and reconnect. Watch for the account lockout after 5 attempts.'),
+      t('Nikt nie może się połączyć – problem z serwerem NPS (np. wygasły certyfikat). Zbierz fakty i eskaluj do II linii.', 'Nobody can connect – an NPS server problem (e.g. an expired certificate). Gather facts and escalate to second line.'),
+      t('Połączony, ale „brak internetu” i adres 169.254.x.x – DHCP nie dał adresu. Sprawdź, czy pula nie jest pełna (zdarzenie 1063 na DC01).', 'Connected but "no internet" and a 169.254.x.x address – DHCP gave no address. Check whether the pool is full (event 1063 on DC01).'),
+      t('Nigdy nie wyłączaj sprawdzania certyfikatu serwera na laptopie – fałszywy punkt dostępowy mógłby przechwycić hasła.', 'Never turn off server certificate validation on a laptop – a fake access point could capture passwords.'),
+    ],
+    cmds: [
+      ['Get-EventLog -LogName Security -Newest 10 -ComputerName DC01', t('odmowy NPS (6273) z kodem przyczyny', 'NPS denials (6273) with a reason code')],
+      ['Get-WinEvent -LogName System -MaxEvents 10 -ComputerName DC01', t('zdarzenia serwera DHCP (1020, 1063)', 'DHCP server events (1020, 1063)')],
+      ['ipconfig /all', t('czy laptop dostał adres z puli 10.10.70.x', 'did the laptop get an address from 10.10.70.x')],
+    ],
+  },
+  {
+    id: 'security-incident',
+    title: t('Incydent bezpieczeństwa – pierwsze minuty', 'Security incident – the first minutes'),
+    intro: t('Help Desk jest często pierwszy przy incydencie. Najważniejsze: zatrzymać szkody, nie niszczyć śladów i od razu zgłosić.', 'Help Desk is often first on an incident. Most important: stop the damage, keep the evidence and report at once.'),
+    steps: [
+      t('Ransomware (pliki z dziwnymi końcówkami, żądanie okupu): odłącz komputer od sieci, NIE wyłączaj go, zgłoś zespołowi bezpieczeństwa.', 'Ransomware (files with strange extensions, a ransom note): disconnect the PC from the network, do NOT power it off, report to the security team.'),
+      t('Wyciek hasła (phishing, niespodziewane prośby MFA): zmiana hasła, wylogowanie sesji, sprawdzenie reguł w skrzynce, zgłoszenie.', 'A leaked password (phishing, unexpected MFA prompts): change the password, sign out sessions, check mailbox rules, report.'),
+      t('Zgubiony laptop: ustal fakty (gdzie, kiedy ostatnia synchronizacja), po weryfikacji tożsamości wyloguj sesje i wyczyść urządzenie zdalnie.', 'A lost laptop: get the facts (where, last sync), after verifying identity sign out sessions and wipe the device remotely.'),
+      t('Znaleziony pendrive: nie podłączaj nigdzie, przekaż zespołowi bezpieczeństwa. Nie płać okupu i nie podawaj nikomu kodów z telefonu.', 'A found USB stick: do not plug it in anywhere, hand it to the security team. Never pay a ransom or read phone codes to anyone.'),
+    ],
+  },
 ];
 
 export const kbById = (id: string) => KB.find((a) => a.id === id);
@@ -406,6 +466,9 @@ export const GLOSSARY: [string, LocalizedText][] = [
   ['RSAT', t('Narzędzia administratora (konsola AD, polecenia Get-AD…) na stacji technika.', 'Admin tools (AD console, Get-AD… cmdlets) on the technician\'s PC.')],
   ['SLA', t('Czas, w jakim zgłoszenie musi być rozwiązane (zależy od priorytetu).', 'The time within which a ticket must be resolved (depends on priority).')],
   ['Socjotechnika', t('Manipulacja rozmówcą (presja, podszywanie się), żeby obejść zabezpieczenia.', 'Manipulating people (pressure, impersonation) to bypass security.')],
+  ['802.1X / RADIUS (NPS)', t('Logowanie do sieci własnym kontem: punkt dostępowy pyta serwer RADIUS (u nas NPS na DC01), czy wpuścić daną osobę.', 'Signing in to the network with your own account: the access point asks the RADIUS server (NPS on DC01 here) whether to let a person in.')],
+  ['Ransomware', t('Złośliwy program, który szyfruje pliki i żąda okupu. Pierwszy krok: odłączyć komputer od sieci.', 'Malware that encrypts files and demands a ransom. First step: disconnect the PC from the network.')],
+  ['PRT (Primary Refresh Token)', t('„Przepustka” do Microsoft 365, którą Windows dostaje przy logowaniu – dzięki niej Outlook i Teams nie pytają o hasło. Widać ją w dsregcmd /status.', 'The Microsoft 365 "pass" Windows gets at sign-in – thanks to it Outlook and Teams do not ask for a password. Shown in dsregcmd /status.')],
   ['Spooler (bufor wydruku)', t('Usługa Windows, która kolejkuje wydruki. Zatrzymana = nic się nie drukuje.', 'The Windows service that queues print jobs. Stopped = nothing prints.')],
   ['SSID', t('Nazwa sieci Wi-Fi. Jeden punkt dostępowy może nadawać kilka (u nas Firma i Firma-Goscie).', 'The Wi-Fi network name. One access point can broadcast several (here Firma and Firma-Goscie).')],
   ['Switch', t('Urządzenie, do którego wpięte są komputery w dziale.', 'The device the department PCs plug into.')],

@@ -34,6 +34,7 @@ export const activeDirectory: ActiveDirectory = {
     { name: 'Default Domain Policy', linkedTo: ['DC=firma,DC=local'], settings: [{ pl: 'Hasło min. 12 znaków, złożoność, blokada po 5 błędach na 15 min', en: 'Password min. 12 chars, complexity, lockout after 5 failures for 15 min' }] },
     { name: 'GPO_Tapeta', linkedTo: ['DC=firma,DC=local'], settings: [{ pl: 'Firmowa tapeta z \\\\firma.local\\NETLOGON', en: 'Corporate wallpaper from \\\\firma.local\\NETLOGON' }] },
     { name: 'GPO_Mapowanie_Dyskow', linkedTo: ['OU=Ksiegowosc'], settings: [{ pl: 'K: → \\\\FS01\\Ksiegowosc (Item-level targeting: GG_Ksiegowosc)', en: 'K: → \\\\FS01\\Ksiegowosc (item-level targeting: GG_Ksiegowosc)' }] },
+    { name: 'GPO_Drukarki_Biuro', linkedTo: ['OU=Biuro'], settings: [{ pl: 'Drukarka \\\\FS01\\PRN-BIURO (Item-level targeting: GG_Biuro)', en: 'Printer \\\\FS01\\PRN-BIURO (item-level targeting: GG_Biuro)' }] },
     { name: 'GPO_Blokada_USB', linkedTo: ['OU=Komputery'], settings: [{ pl: 'Odmowa dostępu do wszystkich nośników wymiennych', en: 'Deny access to all removable storage' }] },
   ],
   shares: [

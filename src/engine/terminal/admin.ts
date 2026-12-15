@@ -150,6 +150,8 @@ const SERVICE_ALIASES: Record<string, string> = {
   ntds: 'LDAP',
   dnscache: 'Dnscache',
   lanmanworkstation: 'LanmanWorkstation',
+  wsearch: 'WSearch',
+  w32time: 'W32Time',
 };
 
 const startService: Command['run'] = (args, ctx) => {
