@@ -19,10 +19,11 @@ export function useSimTopology(): Topology {
   const ticketId = useHelpdesk((s) => s.ticketId);
   const variantId = useHelpdesk((s) => s.variantId);
   const sessionFaults = useHelpdesk((s) => s.sessionFaults);
+  const fixedPending = useHelpdesk((s) => s.fixedPending);
   const hdActive = useHelpdesk((s) => s.active);
   const hdFaults = useMemo(
-    () => (hdActive ? activeFaults({ phase, ticketId, variantId, sessionFaults }) : []),
-    [hdActive, phase, ticketId, variantId, sessionFaults],
+    () => (hdActive ? activeFaults({ phase, ticketId, variantId, sessionFaults, fixedPending }) : []),
+    [hdActive, phase, ticketId, variantId, sessionFaults, fixedPending],
   );
 
   return useMemo(() => {

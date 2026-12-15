@@ -121,9 +121,9 @@ describe('naprawa wieloetapowa: część właściwej naprawy to krok, nie błąd
     useHelpdesk.getState().setDiagnosis('v:approved');
     useHelpdesk.getState().verifyIdentity();
     useHelpdesk.getState().doAction('ad.reset:awozniak');
-    const step = useHelpdesk.getState().doAction('m365.revoke:awozniak');
-    expect(step[0].tone).toBe('ok');
+    useHelpdesk.getState().doAction('m365.revoke:awozniak');
     expect(useHelpdesk.getState().wrongFixes).not.toContain('contain');
+    expect(useHelpdesk.getState().fixedPending).toBe(false);
     useHelpdesk.getState().doAction('m365.delrule:awozniak');
     expect(useHelpdesk.getState().lastFeedback).toMatchObject({ fixId: 'contain-full', ok: true });
   });

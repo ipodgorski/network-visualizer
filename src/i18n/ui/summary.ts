@@ -14,6 +14,11 @@ export const summaryTxt = {
     yours: 'Twoje kroki',
     pts: 'pkt',
     closeFirst: 'Żeby przejść dalej, wybierz u góry, jak kończysz rozmowę z użytkownikiem.',
+    learn: 'Czego uczą Twoje próby',
+    learnWrong: 'Zmiany, które nie pomogły – i dlaczego',
+    learnLeft: 'Zostawione w systemie (warto cofnąć)',
+    learnExtra: 'Zmiany bez związku z problemem',
+    learnTests: (n: number) => `Użytkownik ${n === 1 ? 'raz' : `${n} razy`} sprawdzał, a dalej nie działało.`,
   },
   en: {
     step1: '1. Complete the ticket note',
@@ -28,6 +33,11 @@ export const summaryTxt = {
     example: 'Example of a good note',
     yours: 'Your steps',
     pts: 'pts',
+    learn: 'What your attempts teach',
+    learnWrong: 'Changes that did not help – and why',
+    learnLeft: 'Left behind in the system (worth undoing)',
+    learnExtra: 'Changes unrelated to the problem',
+    learnTests: (n: number) => `The user tried ${n === 1 ? 'once' : `${n} times`} and it still did not work.`,
     closeFirst: 'To move on, pick above how you end the call with the user.',
   },
 };

@@ -3,7 +3,7 @@ import { tickets } from '../../data/tickets';
 import { buildPlan, cardDone, evaluatePlan, kindOf, modelOrder, type PlanProgress } from '../plan';
 
 const all = tickets.flatMap((t) => t.variants.map((v) => ({ t, v })));
-const none: PlanProgress = { commands: [], asked: [], checked: [], toolsOpened: [], identityDone: false, diagnosed: false, fixed: false, noteDone: false };
+const none: PlanProgress = { commands: [], asked: [], checked: [], toolsOpened: [], identityDone: false, diagnosed: false, fixed: false, verified: false, noteDone: false };
 const plan = (id: string, variant: string) => {
   const t = tickets.find((x) => x.id === id)!;
   return buildPlan(t, t.variants.find((v) => v.id === variant)!);
@@ -102,5 +102,8 @@ describe('plan działania – odhaczanie', () => {
     expect(cardDone(by('act'), { ...none, fixed: true })).toBe(true);
     expect(cardDone(by('identity'), { ...none, identityDone: true })).toBe(true);
     expect(cardDone(by('note'), { ...none, noteDone: true })).toBe(true);
+    // Zmiana sama w sobie nie zdradza, czy była dobra – „sprawdź z użytkownikiem” odhacza dopiero jego odpowiedź
+    expect(cardDone(by('verify'), { ...none, fixed: true })).toBe(false);
+    expect(cardDone(by('verify'), { ...none, verified: true })).toBe(true);
   });
 });

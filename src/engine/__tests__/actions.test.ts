@@ -90,6 +90,8 @@ describe('przebieg zgłoszenia: diagnoza, tożsamość, naprawa', () => {
     expect(useHelpdesk.getState().mistakes.length).toBe(1);
     useHelpdesk.getState().verifyIdentity();
     useHelpdesk.getState().doAction('ad.unlock:pnowak');
+    expect(useHelpdesk.getState().phase).toBe('diagnosing');
+    useHelpdesk.getState().askToTest();
     expect(useHelpdesk.getState().phase).toBe('verifying');
   });
 
@@ -103,6 +105,8 @@ describe('przebieg zgłoszenia: diagnoza, tożsamość, naprawa', () => {
     useHelpdesk.getState().setDiagnosis('v:lockout');
     useHelpdesk.getState().verifyIdentity();
     useHelpdesk.getState().run('Unlock-ADAccount -Identity pnowak');
+    expect(useHelpdesk.getState().lastFeedback).toMatchObject({ fixId: 'unlock', ok: true });
+    useHelpdesk.getState().askToTest();
     expect(useHelpdesk.getState().phase).toBe('verifying');
   });
 });

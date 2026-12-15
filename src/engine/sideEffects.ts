@@ -1,0 +1,147 @@
+/**
+ * Skutki zmian, które nie są właściwą naprawą.
+ *
+ * Gdy technik zrobi coś „obok” (wyłączy konto, ustawi zły DNS, przestawi port w inny VLAN),
+ * ta zmiana naprawdę zostaje w systemie: widać ją w terminalu, konsoli AD i na mapie,
+ * a użytkownik przy próbie mówi, co się stało. Dzięki temu uczysz się na błędach, a nie z komunikatu „źle”.
+ */
+import { topology as baseTopology } from '../data/topology';
+import type { DeviceId, Fault, LocalizedText, VlanId } from '../types';
+
+const t = (pl: string, en: string): LocalizedText => ({ pl, en });
+
+/** DNS kontrolera domeny – ustawienie go ręcznie niczego nie psuje. */
+const DC_DNS = '10.10.10.10';
+
+const sameUser = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+export interface EffectResult {
+  faults: Fault[];
+  /** Zmiana cofnęła wcześniejszą własną zmianę (np. włączenie konta wyłączonego przez pomyłkę). */
+  reverted: boolean;
+}
+
+/** Nowa lista zmian w sesji po akcji (tylko dla akcji, które nie są częścią właściwej naprawy). */
+export function applySideEffect(action: string, faults: Fault[]): EffectResult {
+  const [kind, ...p] = action.split(':');
+  const without = (pred: (f: Fault) => boolean) => {
+    const rest = faults.filter((f) => !pred(f));
+    return { rest, removed: rest.length !== faults.length };
+  };
+  switch (kind) {
+    case 'ad.disable': {
+      const { rest } = without((f) => f.type === 'accountDisabled' && sameUser(f.user, p[0]));
+      return { faults: [...rest, { type: 'accountDisabled', user: p[0] }], reverted: false };
+    }
+    case 'ad.enable': {
+      const { rest, removed } = without((f) => f.type === 'accountDisabled' && sameUser(f.user, p[0]));
+      return { faults: rest, reverted: removed };
+    }
+    case 'ad.removegroup': {
+      const [group, user] = p;
+      const added = without((f) => f.type === 'addToGroup' && sameUser(f.user, user) && f.group === group);
+      if (added.removed) return { faults: added.rest, reverted: true };
+      return { faults: [...faults, { type: 'removeFromGroup', user, group }], reverted: false };
+    }
+    case 'ad.addgroup': {
+      const [group, user] = p;
+      const back = without((f) => f.type === 'removeFromGroup' && sameUser(f.user, user) && f.group === group);
+      if (back.removed) return { faults: back.rest, reverted: true };
+      return { faults: [...faults, { type: 'addToGroup', user, group }], reverted: false };
+    }
+    case 'ad.move': {
+      const [user, ou] = p;
+      const { rest, removed } = without((f) => f.type === 'moveUser' && sameUser(f.user, user));
+      // UPROSZCZENIE: powrót do OU z danych startowych traktujemy jako cofnięcie (bez sprawdzania, gdzie konto było)
+      if (removed && /^OU=/i.test(ou)) return { faults: rest, reverted: true };
+      return { faults: [...rest, { type: 'moveUser', user, ou }], reverted: false };
+    }
+    case 'net.dns': {
+      const device = p[0] as DeviceId;
+      const dns = (p[1] ?? '').split(',').filter(Boolean);
+      const { rest, removed } = without((f) => f.type === 'setDns' && f.device === device);
+      if (!dns.length || dns[0] === DC_DNS) return { faults: rest, reverted: removed };
+      return { faults: [...rest, { type: 'setDns', device, dns }], reverted: false };
+    }
+    case 'net.dnsauto': {
+      const { rest, removed } = without((f) => f.type === 'setDns' && f.device === p[0]);
+      return { faults: rest, reverted: removed };
+    }
+    case 'sw.vlan': {
+      const [device, iface, vlan] = p as [DeviceId, string, string];
+      const { rest, removed } = without((f) => f.type === 'wrongAccessVlan' && f.device === device && f.iface === iface);
+      const base = baseTopology.devices.find((d) => d.id === device)?.interfaces.find((i) => i.name === iface)?.accessVlan;
+      if (base !== undefined && String(base) === vlan) return { faults: rest, reverted: removed };
+      return { faults: [...rest, { type: 'wrongAccessVlan', device, iface, vlan: Number(vlan) as VlanId }], reverted: false };
+    }
+    default:
+      return { faults, reverted: false };
+  }
+}
+
+/** Urządzenie podłączone do portu przełącznika (żeby wiedzieć, kogo dotknęła zmiana VLAN-u). */
+function deviceOnPort(device: DeviceId, iface: string): DeviceId | undefined {
+  const l = baseTopology.links.find((x) => (x.a.device === device && x.a.iface === iface) || (x.b.device === device && x.b.iface === iface));
+  if (!l) return undefined;
+  return l.a.device === device ? l.b.device : l.a.device;
+}
+
+/** Czy zmiana w sesji psuje coś zgłaszającemu (wtedy przy próbie dalej nie działa). */
+export function blocksReporter(f: Fault, reporter: { user: string; device: DeviceId }): boolean {
+  switch (f.type) {
+    case 'accountDisabled':
+    case 'removeFromGroup':
+    case 'moveUser':
+      return sameUser(f.user, reporter.user);
+    case 'noIp':
+    case 'setDns':
+    case 'setIp':
+      return f.device === reporter.device;
+    case 'wrongAccessVlan':
+      return deviceOnPort(f.device, f.iface) === reporter.device;
+    default:
+      return false;
+  }
+}
+
+/** Co mówi użytkownik, gdy Twoja zmiana coś mu zepsuła. */
+export function userReaction(f: Fault): LocalizedText | null {
+  switch (f.type) {
+    case 'accountDisabled':
+      return t('Teraz wyskakuje, że moje konto jest wyłączone!', 'Now it says my account is disabled!');
+    case 'removeFromGroup':
+      return t('Dalej nie działa, a do tego zniknął mi dostęp do folderu działu!', 'Still broken, and now I lost access to my department folder too!');
+    case 'moveUser':
+      return t('Po ponownym logowaniu zniknęły mi dyski sieciowe i drukarka!', 'After signing in again my network drives and printer are gone!');
+    case 'noIp':
+    case 'setIp':
+    case 'wrongAccessVlan':
+      return t('Teraz w ogóle nie mam sieci – nic się nie otwiera!', 'Now I have no network at all – nothing opens!');
+    case 'setDns':
+      return t('Dalej nie działa, a teraz nie otwierają się nawet strony firmowe.', 'Still broken, and now even company pages do not open.');
+    default:
+      return null;
+  }
+}
+
+/** Opis zmiany zostawionej w systemie – do podsumowania. */
+export function describeChange(f: Fault): LocalizedText {
+  switch (f.type) {
+    case 'accountDisabled':
+      return t(`konto ${f.user} jest wyłączone`, `account ${f.user} is disabled`);
+    case 'removeFromGroup':
+      return t(`${f.user} usunięty z grupy ${f.group}`, `${f.user} removed from group ${f.group}`);
+    case 'addToGroup':
+      return t(`${f.user} dodany do grupy ${f.group} – sprawdź, czy na pewno powinien tam być`, `${f.user} added to group ${f.group} – check that it really belongs there`);
+    case 'moveUser':
+      return t(`konto ${f.user} przeniesione do ${f.ou}`, `account ${f.user} moved to ${f.ou}`);
+    case 'setDns':
+      return t(`${f.device}: DNS ustawiony ręcznie na ${f.dns.join(', ')} – komputer w domenie powinien pytać kontroler domeny`, `${f.device}: DNS set manually to ${f.dns.join(', ')} – a domain PC should ask the domain controller`);
+    case 'wrongAccessVlan':
+      return t(`${f.device} ${f.iface}: port przestawiony do VLAN ${f.vlan}`, `${f.device} ${f.iface}: port moved to VLAN ${f.vlan}`);
+    case 'noIp':
+      return t(`${f.device}: bez adresu IP (ipconfig /release bez /renew)`, `${f.device}: no IP address (ipconfig /release without /renew)`);
+    default:
+      return t(f.type, f.type);
+  }
+}

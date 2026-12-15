@@ -69,7 +69,7 @@ function OnSite() {
               <Hand size={11} /> {x.doIt}
             </p>
             {physical.map((f) => (
-              <OptionButton key={f.id} icon={Wrench} onClick={() => hd.tryFix(f.id)} disabled={hd.wrongFixes.includes(f.id)} hint={x.via[f.via!]}>
+              <OptionButton key={f.id} icon={Wrench} onClick={() => hd.tryFix(f.id)} disabled={hd.tried.includes(f.id)} hint={x.via[f.via!]}>
                 {lt(f.label)}
               </OptionButton>
             ))}
@@ -163,7 +163,7 @@ function FixPanel() {
               <ClipboardList size={11} /> {x.decisions}
             </p>
             {decisions.map((f) => (
-              <OptionButton key={f.id} onClick={() => hd.tryFix(f.id)} disabled={hd.wrongFixes.includes(f.id)}>
+              <OptionButton key={f.id} onClick={() => hd.tryFix(f.id)} disabled={hd.tried.includes(f.id)}>
                 {lt(f.label)}
               </OptionButton>
             ))}
@@ -195,7 +195,7 @@ function FixPanel() {
             {ticket.fixes
               .filter((f) => f.id !== 'escalate')
               .map((f) => (
-                <label key={f.id} className={`flex cursor-pointer gap-2 rounded-lg border p-2 text-xs ${choice === f.id ? 'border-accent bg-sky-400/10' : hd.wrongFixes.includes(f.id) ? 'border-red-500/30 opacity-60' : 'border-ink-600 hover:bg-white/5'}`}>
+                <label key={f.id} className={`flex cursor-pointer gap-2 rounded-lg border p-2 text-xs ${choice === f.id ? 'border-accent bg-sky-400/10' : hd.tried.includes(f.id) ? 'border-ink-600 opacity-60' : 'border-ink-600 hover:bg-white/5'}`}>
                   <input type="radio" name="fix" className="mt-0.5 accent-sky-400" checked={choice === f.id} onChange={() => setChoice(f.id)} />
                   <span>
                     <span className="block text-slate-200">{lt(f.label)}</span>

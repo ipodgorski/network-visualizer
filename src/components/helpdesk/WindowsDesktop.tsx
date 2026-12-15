@@ -517,8 +517,8 @@ export function WindowsDesktop() {
   const hd = useHelpdesk();
   const shift = useShift();
   const ticket = getTicket(hd.ticketId);
-  const { phase, ticketId, variantId, sessionFaults } = hd;
-  const faults = useMemo(() => activeFaults({ phase, ticketId, variantId, sessionFaults }), [phase, ticketId, variantId, sessionFaults]);
+  const { phase, ticketId, variantId, sessionFaults, fixedPending } = hd;
+  const faults = useMemo(() => activeFaults({ phase, ticketId, variantId, sessionFaults, fixedPending }), [phase, ticketId, variantId, sessionFaults, fixedPending]);
   const d = useMemo(() => {
     if (!ticket) return null;
     const topo = deriveTopology(topology, faults);

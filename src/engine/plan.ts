@@ -274,7 +274,10 @@ export interface PlanProgress {
   toolsOpened: string[];
   identityDone: boolean;
   diagnosed: boolean;
+  /** Wprowadzono jakąś zmianę (dobrą albo złą – plan nie zdradza, która była dobra). */
   fixed: boolean;
+  /** Użytkownik potwierdził, że działa. */
+  verified: boolean;
   noteDone: boolean;
 }
 
@@ -293,8 +296,9 @@ export function cardDone(card: PlanCard, p: PlanProgress): boolean {
     case 'diagnose':
       return p.diagnosed;
     case 'verify':
+      return p.verified;
     case 'act':
-      if (card.kind === 'act' && card.step && COMMAND.test(card.step) && p.commands.some((c) => commandMatches(card.step!, c))) return true;
+      if (card.step && COMMAND.test(card.step) && p.commands.some((c) => commandMatches(card.step!, c))) return true;
       return p.fixed;
     case 'note':
       return p.noteDone;

@@ -10,6 +10,7 @@ export function deriveAd(base: ActiveDirectory, faults: Fault[] = []): ActiveDir
     if (f.type === 'accountDisabled') u.enabled = false;
     if (f.type === 'moveUser') u.ou = f.ou;
     if (f.type === 'removeFromGroup') u.groups = u.groups.filter((g) => g !== f.group);
+    if (f.type === 'addToGroup' && !u.groups.includes(f.group)) u.groups = [...u.groups, f.group];
     if (f.type === 'lockout') {
       u.lockedOut = true;
       u.badPwdCount = 5;

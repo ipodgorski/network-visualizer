@@ -24,7 +24,8 @@ export function planProgress(s: HdState): PlanProgress {
     toolsOpened: s.toolsOpened,
     identityDone: s.identityVerified || s.identityFailed,
     diagnosed: !!s.diagnosis,
-    fixed: s.phase !== 'diagnosing' || !!s.lastFeedback?.ok,
+    fixed: s.phase !== 'diagnosing' || s.tried.length > 0 || s.actionsDone.length > 0,
+    verified: s.phase !== 'diagnosing',
     noteDone: noteParts(s.note).every(Boolean),
   };
 }

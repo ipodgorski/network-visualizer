@@ -11,6 +11,7 @@ export const conversationTxt = {
     verify: 'Zweryfikuj tożsamość (numer pracownika + oddzwonienie na numer z książki adresowej)',
     verified: 'tożsamość potwierdzona',
     failed: 'tożsamość NIEpotwierdzona',
+    test: 'Poproś, żeby spróbował(a) teraz – sprawdzisz, czy Twoja zmiana pomogła',
   },
   en: {
     call: 'Call',
@@ -23,5 +24,6 @@ export const conversationTxt = {
     verify: 'Verify identity (employee number + call back on the directory number)',
     verified: 'identity verified',
     failed: 'identity NOT verified',
+    test: 'Ask them to try now – find out whether your change helped',
   },
 };

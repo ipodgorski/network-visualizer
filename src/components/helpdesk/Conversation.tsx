@@ -2,7 +2,7 @@
  * Rozmowa telefoniczna ze zgłaszającym: powitanie, pytania (o zgłoszenie i ogólne), ponaglenia
  * i pasek cierpliwości. Ton rozmowy wpływa na zadowolenie użytkownika w podsumowaniu.
  */
-import { Angry, CheckCircle2, Frown, Meh, Phone, ShieldCheck, Smile, XCircle } from 'lucide-react';
+import { Angry, CheckCircle2, Frown, Meh, Phone, RefreshCw, ShieldCheck, Smile, XCircle } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { GENERIC_QUESTIONS, GREETINGS, NUDGE_REPLIES, personaOf, politeForm } from '../../data/callers';
 import { activeDirectory } from '../../data/activeDirectory';
@@ -101,6 +101,11 @@ export function Conversation() {
           </>
         ) : (
           <>
+            {hd.awaitingTest && (
+              <button onClick={hd.askToTest} className="flex w-full items-center gap-2 rounded-lg border border-sky-400/50 bg-sky-400/10 px-2.5 py-1.5 text-left text-xs font-medium text-sky-100 hover:bg-sky-400/20">
+                <RefreshCw size={13} className="shrink-0" /> {x.test}
+              </button>
+            )}
             {!hd.identityVerified && !hd.identityFailed && ticket.reporter.user !== 'gosc' && (
               <button onClick={hd.verifyIdentity} className="flex w-full items-center gap-2 rounded-lg border border-emerald-400/40 px-2.5 py-1.5 text-left text-xs text-emerald-100 hover:bg-emerald-400/10">
                 <ShieldCheck size={13} className="shrink-0" /> {x.verify}

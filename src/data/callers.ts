@@ -106,6 +106,11 @@ export const NUDGE_REPLIES: Choice[] = [
 ];
 
 /** Reakcja na błędną naprawę. */
+/** Prośba technika o sprawdzenie po zmianie. */
+export const ASK_TEST: LocalizedText = t('Zrobiłem zmianę. Czy może Pan/Pani teraz spróbować jeszcze raz?', 'I made a change. Could you please try again now?');
+/** Odpowiedź, gdy naprawa zadziałała. */
+export const IT_WORKS: LocalizedText = t('O, teraz działa! Dziękuję.', 'Oh, it works now! Thank you.');
+
 export const STILL_BROKEN: LocalizedText[] = [
   t('Nadal nie działa…', 'It still does not work…'),
   t('Hmm, nic się nie zmieniło.', 'Hmm, nothing changed.'),

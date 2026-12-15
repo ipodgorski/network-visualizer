@@ -85,6 +85,11 @@ describe('UI – praca nad zgłoszeniem', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Zapisz diagnozę' }));
     act(() => useHelpdesk.getState().verifyIdentity());
     type('Unlock-ADAccount pnowak');
+    // Bez werdyktu na gorąco: zmiana jest zrobiona, a czy pomogła – mówi użytkownik
+    expect(useHelpdesk.getState().phase).toBe('diagnosing');
+    expect(useHelpdesk.getState().term.at(-1)!.lines.some((l) => /Czy pomogła\?/.test(l.text))).toBe(true);
+    act(() => useHelpdesk.getState().greet(0));
+    fireEvent.click(screen.getByRole('button', { name: /Poproś, żeby spróbował/ }));
     expect(useHelpdesk.getState().phase).toBe('verifying');
   });
 
@@ -188,7 +193,7 @@ describe('UI – samouczek i język', () => {
     openHelpDesk();
     fireEvent.click(await screen.findByRole('button', { name: /Samouczek/ }));
     const coach = await screen.findByRole('status', { name: '' });
-    expect(within(coach).getByText(/1\/9/)).toBeTruthy();
+    expect(within(coach).getByText(/1\/10/)).toBeTruthy();
     fireEvent.click(within(coach).getByRole('button', { name: 'Dalej' }));
     fireEvent.click(screen.getByText(/Dzień dobry, Help Desk/));
     expect(useTutorial.getState().step).toBe(2);

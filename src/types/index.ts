@@ -322,6 +322,7 @@ export type Fault =
   | { type: 'serviceStopped'; device: DeviceId; service: string }
   | { type: 'removeHelper'; device: DeviceId; iface: string }
   | { type: 'removeFromGroup'; user: string; group: string }
+  | { type: 'addToGroup'; user: string; group: string }
   | { type: 'lockout'; user: string }
   | { type: 'wrongAccessVlan'; device: DeviceId; iface: string; vlan: VlanId }
   | { type: 'errDisabled'; device: DeviceId; iface: string }

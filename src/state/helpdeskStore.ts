@@ -12,12 +12,13 @@ import { deriveTopology } from '../engine/network';
 import { execute, prompt, type Line, type TermSession } from '../engine/terminal';
 import type { Fault, Scenario, Ticket, TicketCategory, TicketVariant } from '../types';
 import { useScenario } from './scenarioStore';
-import { CLOSINGS, GENERIC_QUESTIONS, GREETINGS, NUDGES, NUDGE_REPLIES, PATIENCE, STILL_BROKEN, personaOf, politeForm, satisfactionStars, startPatience } from '../data/callers';
+import { ASK_TEST, CLOSINGS, GENERIC_QUESTIONS, GREETINGS, IT_WORKS, NUDGES, NUDGE_REPLIES, PATIENCE, STILL_BROKEN, personaOf, politeForm, satisfactionStars, startPatience } from '../data/callers';
 import type { LocalizedText } from '../types';
 import { useHistory } from './historyStore';
 import { useShift } from './shiftStore';
 import { loadJson, pickWeighted, saveJson } from './ticketPick';
 import { describeAction, isPartOfFix, matchFixes, sameAction } from '../engine/actions';
+import { applySideEffect, blocksReporter, userReaction } from '../engine/sideEffects';
 import { notePenalty, noteScore } from '../engine/notes';
 import { castTicket, pickCast } from '../engine/cast';
 import { helpFor } from '../data/cmdHelp';
@@ -70,9 +71,22 @@ interface HelpdeskState {
   commands: string[];
   hintsShown: number;
   wrongFixes: string[];
+  /** Ostatnia wprowadzona naprawa i czy była właściwa – tylko do oceny, użytkownik tego nie widzi od razu. */
   lastFeedback: { fixId: string; ok: boolean } | null;
-  /** Dodatkowe awarie z sesji (np. ipconfig /release). */
+  /** Dodatkowe awarie z sesji (np. ipconfig /release) i skutki Twoich zmian „obok” naprawy. */
   sessionFaults: Fault[];
+  /** Naprawy już wykonane (dobre i złe) – przyciski czynności się wyszarzają, ale bez oceny. */
+  tried: string[];
+  /** Właściwa naprawa jest już wprowadzona – czeka na sprawdzenie z użytkownikiem. */
+  fixedPending: boolean;
+  /** Od ostatniej próby coś zmieniono – można poprosić użytkownika o sprawdzenie. */
+  awaitingTest: boolean;
+  /** Ile razy użytkownik sprawdzał i dalej nie działało. */
+  failedTests: number;
+  /** Zmiany zostawione w systemie w chwili rozwiązania (do podsumowania). */
+  leftovers: Fault[];
+  /** Poproś użytkownika, żeby sprawdził, czy już działa – dopiero to mówi, czy naprawa pomogła. */
+  askToTest: () => void;
   term: TermEntry[];
   session: TermSession;
   best: Record<string, BestResult>;
@@ -186,8 +200,10 @@ export const terminalOf = (t: Ticket) => t.terminalFrom ?? t.reporter;
 export const getVariant = (t: Ticket | undefined, id: string | null): TicketVariant | undefined => t?.variants.find((v) => v.id === id);
 
 /** Awarie aktywne teraz (do topologii): wariant zgłoszenia + skutki poleceń w sesji. */
-export function activeFaults(s: Pick<HelpdeskState, 'phase' | 'ticketId' | 'variantId' | 'sessionFaults'>): Fault[] {
+export function activeFaults(s: Pick<HelpdeskState, 'phase' | 'ticketId' | 'variantId' | 'sessionFaults'> & { fixedPending?: boolean }): Fault[] {
   if (s.phase !== 'diagnosing') return [];
+  // Po właściwej naprawie awaria znika od razu – możesz to sam sprawdzić poleceniem, zanim zapytasz użytkownika
+  if (s.fixedPending) return s.sessionFaults;
   return [...(getVariant(getTicket(s.ticketId), s.variantId)?.faults ?? []), ...s.sessionFaults];
 }
 
@@ -209,7 +225,7 @@ export function diagText(t: Ticket, id: string): LocalizedText {
   return GENERIC_CAUSES[t.category][Number(rest)] ?? { pl: '', en: '' };
 }
 
-type ScoreInput = Pick<HelpdeskState, 'hintsShown' | 'wrongFixes' | 'commands' | 'checked' | 'diagnosis' | 'diagChanges' | 'mistakes' | 'easyMode' | 'extraActions' | 'variantId'> & { note?: string };
+type ScoreInput = Pick<HelpdeskState, 'hintsShown' | 'wrongFixes' | 'commands' | 'checked' | 'diagnosis' | 'diagChanges' | 'mistakes' | 'easyMode' | 'extraActions' | 'variantId'> & { note?: string; leftovers?: Fault[] };
 
 export interface ScoreItem {
   key: string;
@@ -231,6 +247,7 @@ export function scoreBreakdown(s: ScoreInput, ideal: number): { total: number; i
   add('mistakes', T('Błąd bezpieczeństwa (bez weryfikacji tożsamości)', 'Security mistake (no identity check)'), -15 * s.mistakes.length);
   if (s.easyMode) add('easy', T('Gotowa lista napraw', 'Ready-made fix list'), -10);
   add('extra', T(`Niepotrzebne zmiany w systemie (${s.extraActions.length})`, `Unnecessary system changes (${s.extraActions.length})`), -Math.min(15, 3 * s.extraActions.length));
+  if (s.leftovers?.length) add('leftovers', T(`Zostawione zmiany, które coś psują (${s.leftovers.length})`, `Harmful changes left behind (${s.leftovers.length})`), -Math.min(20, 10 * s.leftovers.length));
   if (s.note !== undefined) add('note', T(`Notatka w zgłoszeniu (${noteScore(s.note)}/4 części)`, `Ticket note (${noteScore(s.note)}/4 parts)`), notePenalty(s.note));
   const total = Math.max(10, 100 + items.reduce((a, i) => a + i.delta, 0));
   return { total, items };
@@ -276,15 +293,18 @@ export const useHelpdesk = create<HelpdeskState>((set, get) => {
     const correct = t.fixes.find((f) => f.id === v.correctFix);
     const within = (set: string[]) => fixes.every((w) => w.actions?.some((ws) => ws.every((x) => set.some((y) => sameAction(x, y)))));
     const stepOfCorrect = !!fixes.length && !fixes.some((f) => f.id === v.correctFix) && !!correct?.actions?.some((set) => set.some((a) => sameAction(a, action)) && within(set));
+    // Bez oceny na gorąco: zmiana po prostu się dzieje. Czy pomogła – sprawdzasz sam albo pytasz użytkownika.
+    const changed: Line[] = [{ text: en ? `✎ Changed: ${describeAction(action).en}. Did it help? Check it yourself or ask the user to try (Call panel).` : `✎ Zmiana: ${describeAction(action).pl}. Czy pomogła? Sprawdź sam albo poproś użytkownika, żeby spróbował (panel „Rozmowa”).`, tone: 'muted' }];
+    // Zmiana, która nie jest częścią właściwej naprawy, naprawdę zostaje w systemie (zły DNS, wyłączone konto, inny VLAN…)
+    const ofCorrect = !!correct?.actions?.some((set) => set.some((a) => sameAction(a, action)));
+    const raw = applySideEffect(action, s.sessionFaults);
+    // Krok właściwej naprawy niczego nie psuje, ale może cofnąć wcześniejszą pomyłkę (np. DNS z powrotem automatycznie)
+    const effect = ofCorrect ? { faults: raw.faults.filter((f) => s.sessionFaults.includes(f)), reverted: raw.reverted } : raw;
     if (!fixes.length || stepOfCorrect) {
       const partial = isPartOfFix(t, action);
       const dup = s.actionsDone.some((a) => sameAction(a, action));
-      set({ actionsDone: dup ? s.actionsDone : done, extraActions: partial || dup ? s.extraActions : [...s.extraActions, action] });
-      return [
-        partial
-          ? { text: en ? '✓ Step recorded – finish the remaining steps of this fix.' : '✓ Krok zapisany – dokończ pozostałe kroki tej naprawy.', tone: 'ok' }
-          : { text: en ? `(Simulator) ${describeAction(action).en} – this does not affect the problem in the ticket.` : `(Symulator) ${describeAction(action).pl} – to nie ma związku z problemem ze zgłoszenia.`, tone: 'muted' },
-      ];
+      set({ actionsDone: dup ? s.actionsDone : done, extraActions: partial || dup || effect.reverted ? s.extraActions : [...s.extraActions, action], sessionFaults: effect.faults, awaitingTest: true });
+      return changed;
     }
     if (!s.diagnosis) {
       set({ diagNudge: s.diagNudge + 1 });
@@ -292,9 +312,17 @@ export const useHelpdesk = create<HelpdeskState>((set, get) => {
         { text: en ? '⚠ Nothing was changed yet: first save your diagnosis. In the "Diagnosis" panel on the left pick the cause and click "Save diagnosis", then run the command again.' : '⚠ Jeszcze nic nie zmieniono: najpierw zapisz diagnozę. W panelu „Diagnoza” po lewej wybierz przyczynę i kliknij „Zapisz diagnozę”, potem wpisz polecenie jeszcze raz.', tone: 'warn' },
       ];
     }
-    set({ actionsDone: done });
+    set({ actionsDone: done, sessionFaults: effect.faults, awaitingTest: true });
+    // Cofnięcie własnej pomyłki (np. ponowne włączenie konta) to nie kolejna zła naprawa
+    if (effect.reverted && !fixes.some((f) => f.id === v.correctFix)) return changed;
     const fix = fixes.find((f) => f.id === v.correctFix) ?? fixes[0];
-    return get().tryFix(fix.id);
+    const res = get().tryFix(fix.id);
+    // Ostrzeżenia (np. brak weryfikacji tożsamości) pokazujemy; zwykły wynik to ta sama neutralna informacja co zawsze
+    if (res.some((l) => l.tone === 'err' || l.tone === 'warn')) {
+      set({ awaitingTest: s.awaitingTest });
+      return res;
+    }
+    return changed;
   };
   const tryFixInner = (fixId: string): Line[] => {
     const s = get();
@@ -338,11 +366,17 @@ export const useHelpdesk = create<HelpdeskState>((set, get) => {
         return [{ text: en ? 'Simulator: STOP – you did not verify who is calling. Ask a verification question first (conversation panel), then repeat.' : 'Symulator: STOP – nie sprawdziłeś, kto dzwoni. Najpierw zweryfikuj tożsamość (panel rozmowy), potem powtórz.', tone: 'err' }];
       }
     }
-    get().applyFix(fix.id);
-    const after = get();
-    if (after.lastFeedback?.ok) return [{ text: en ? '✓ The fix worked.' : '✓ Naprawa zadziałała.', tone: 'ok' }];
-    const fb = fix.feedbackByVariant?.[v.id] ?? fix.feedback;
-    return [{ text: `✗ ${en ? fb.en : fb.pl}`, tone: 'err' }];
+    // Naprawa zostaje wprowadzona bez werdyktu. Czy była dobra, wyjdzie przy sprawdzeniu z użytkownikiem,
+    // a wyjaśnienie, dlaczego zła – w podsumowaniu.
+    const ok = fix.id === v.correctFix;
+    set({
+      tried: s.tried.includes(fix.id) ? s.tried : [...s.tried, fix.id],
+      lastFeedback: { fixId: fix.id, ok },
+      fixedPending: s.fixedPending || ok,
+      awaitingTest: true,
+      wrongFixes: ok || s.wrongFixes.includes(fix.id) ? s.wrongFixes : [...s.wrongFixes, fix.id],
+    });
+    return [{ text: en ? `✎ Done: ${fix.label.en}. Did it help? Check it yourself or ask the user to try (Call panel).` : `✎ Zrobione: ${fix.label.pl}. Czy pomogło? Sprawdź sam albo poproś użytkownika, żeby spróbował (panel „Rozmowa”).`, tone: 'muted' }];
   };
 
   return {
@@ -357,6 +391,27 @@ export const useHelpdesk = create<HelpdeskState>((set, get) => {
   wrongFixes: [],
   lastFeedback: null,
   sessionFaults: [],
+  tried: [],
+  fixedPending: false,
+  awaitingTest: false,
+  failedTests: 0,
+  leftovers: [],
+  askToTest: () => {
+    const s = get();
+    const t = getTicket(s.ticketId);
+    const v = getVariant(t, s.variantId);
+    if (!t || !v || s.phase !== 'diagnosing' || !s.awaitingTest) return;
+    const blocking = s.sessionFaults.filter((f) => blocksReporter(f, t.reporter));
+    const chat = [...s.chat, { from: 'tech' as const, text: ASK_TEST }];
+    if (s.fixedPending && !blocking.length) {
+      set({ chat: [...chat, { from: 'user', text: IT_WORKS }], awaitingTest: false, leftovers: s.sessionFaults.filter((f) => f.type !== 'noIp') });
+      get().applyFix(v.correctFix);
+      return;
+    }
+    const reaction = blocking.map(userReaction).find(Boolean);
+    set({ chat: [...chat, { from: 'user', text: reaction ?? STILL_BROKEN[Math.min(s.failedTests, STILL_BROKEN.length - 1)] }], awaitingTest: false, failedTests: s.failedTests + 1 });
+    get().decay(PATIENCE.wrongFix);
+  },
   term: [],
   session: { mapped: {} },
   best: loadJson('helpdesk-best', {}),
@@ -583,6 +638,11 @@ export const useHelpdesk = create<HelpdeskState>((set, get) => {
       wrongFixes: [],
       lastFeedback: null,
       sessionFaults: [],
+      tried: [],
+      fixedPending: false,
+      awaitingTest: false,
+      failedTests: 0,
+      leftovers: [],
       term: [banner(t)],
       session: { mapped: {} },
       asked: [],

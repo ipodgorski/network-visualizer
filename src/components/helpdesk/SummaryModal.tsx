@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowRight, ArrowUp, Dices, Inbox, MessageSquareQuote, NotebookPen, PhoneOff, Star, X } from 'lucide-react';
 import { CLOSINGS, satisfactionStars } from '../../data/callers';
 import { describeAction } from '../../engine/actions';
+import { describeChange } from '../../engine/sideEffects';
 import { exampleNote } from '../../engine/notes';
 import { planTxt } from '../../i18n/ui/plan';
 import { useT } from '../../i18n/useT';
@@ -34,6 +35,8 @@ export function SummaryModal() {
   const score = sb.total;
   const stars = score >= 85 ? 3 : score >= 60 ? 2 : 1;
   const fix = ticket?.fixes.find((f) => f.id === variant?.correctFix);
+  // Złe naprawy z wyjaśnieniem – pokazywane dopiero tutaj, nie w trakcie pracy
+  const wrongTried = ticket && variant ? [...new Set(hd.wrongFixes)].filter((id) => id !== variant.correctFix).map((id) => ticket.fixes.find((f) => f.id === id)).filter((f) => !!f).map((f) => ({ f, why: f.feedbackByVariant?.[variant.id] ?? (f.feedback.pl.trim() ? f.feedback : null) })) : [];
   // Okno jest zawsze w drzewie – po powrocie do kolejki zgłoszenia już nie ma, a lista sprawdzeń jeszcze tak
   const steps = ticket ? [...hd.commands, ...hd.checked.map((c) => '🔎 ' + lt(ticket.checks?.find((k) => k.id === c)?.label)), ...hd.actionsDone.map((a) => '⚙ ' + lt(describeAction(a)))] : [];
 
@@ -163,6 +166,41 @@ export function SummaryModal() {
               <p className="mt-1.5 text-[15px] leading-relaxed text-slate-200">{lt(variant!.inShort)}</p>
               <p className="mt-2 text-[13px] leading-relaxed text-slate-400">{lt(variant!.rootCause)}</p>
             </section>
+            {(wrongTried.length > 0 || hd.leftovers.length > 0 || hd.extraActions.length > 0 || hd.failedTests > 0) && (
+              <section className="mt-4 rounded-lg border border-amber-400/30 bg-amber-400/5 px-3 py-2.5">
+                <h3 className="text-[10px] font-semibold uppercase tracking-[0.14em] text-amber-300">{x.learn}</h3>
+                {hd.failedTests > 0 && <p className="mt-1 text-[12px] text-amber-100/80">{x.learnTests(hd.failedTests)}</p>}
+                {wrongTried.length > 0 && (
+                  <>
+                    <p className="mt-2 text-[11px] font-medium text-slate-300">{x.learnWrong}</p>
+                    <ul className="mt-1 space-y-1.5 text-[12.5px] leading-relaxed">
+                      {wrongTried.map(({ f, why }) => (
+                        <li key={f.id}>
+                          <span className="text-amber-100">✗ {lt(f.label)}</span>
+                          {why && <span className="text-slate-300"> – {lt(why)}</span>}
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+                {hd.leftovers.length > 0 && (
+                  <>
+                    <p className="mt-2 text-[11px] font-medium text-slate-300">{x.learnLeft}</p>
+                    <ul className="mt-1 list-disc space-y-0.5 pl-4 text-[12.5px] text-red-200">
+                      {hd.leftovers.map((f, i) => (
+                        <li key={i}>{lt(describeChange(f))}</li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+                {hd.extraActions.length > 0 && (
+                  <>
+                    <p className="mt-2 text-[11px] font-medium text-slate-300">{x.learnExtra}</p>
+                    <p className="mt-0.5 text-[12px] text-slate-400">{hd.extraActions.map((a) => lt(describeAction(a))).join(' · ')}</p>
+                  </>
+                )}
+              </section>
+            )}
             {ticket!.lesson && (
               <section className="mt-4 rounded-lg border border-emerald-500/30 bg-emerald-500/5 px-3 py-2">
                 <h3 className="text-[10px] font-semibold uppercase tracking-[0.14em] text-emerald-400">{t('lesson')}</h3>
