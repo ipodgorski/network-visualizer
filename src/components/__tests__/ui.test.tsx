@@ -123,4 +123,21 @@ describe('UI – statystyki', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Moje postępy/ }));
     expect(useHistory.getState().statsOpen).toBe(true);
   });
+
+  it('wczytanie postępów z pliku JSON łączy je z obecnymi', async () => {
+    openHelpDesk();
+    fireEvent.click(await screen.findByRole('button', { name: /Moje postępy/ }));
+    const file = new File([JSON.stringify({ app: 'network-visualizer', version: 1, solved: { 'mouse-dead': 1 }, best: {}, history: [], shifts: [] })], 'postepy.json', { type: 'application/json' });
+    fireEvent.change(await screen.findByLabelText(/Wczytaj z pliku/), { target: { files: [file] } });
+    expect(await screen.findByText(/Wczytano. Rozwiązane zgłoszenia: 1/)).toBeTruthy();
+    expect(useHelpdesk.getState().solved['mouse-dead']).toBe(1);
+  });
+
+  it('obcy plik daje czytelny błąd', async () => {
+    openHelpDesk();
+    fireEvent.click(await screen.findByRole('button', { name: /Moje postępy/ }));
+    const file = new File(['{"a":1}'], 'x.json', { type: 'application/json' });
+    fireEvent.change(await screen.findByLabelText(/Wczytaj z pliku/), { target: { files: [file] } });
+    expect(await screen.findByText(/To nie jest plik postępów/)).toBeTruthy();
+  });
 });

@@ -36,10 +36,11 @@ export function ScenarioPicker() {
       <button
         onClick={() => setOpen(!open)}
         aria-expanded={open}
+        title={t('scenarios')}
         className="flex items-center gap-2 rounded-lg bg-accent px-3 py-1.5 text-sm font-semibold text-ink-950 shadow-lg shadow-sky-500/20 transition-transform hover:scale-[1.03]"
       >
         <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M4.5 2.5v11L13 8z" /></svg>
-        {t('scenarios')}
+        <span className="max-[440px]:sr-only">{t('scenarios')}</span>
       </button>
       <AnimatePresence>
         {open && (

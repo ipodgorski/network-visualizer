@@ -8,6 +8,7 @@ import { CATEGORY } from './categories';
 import { TicketWork } from './TicketWork';
 import { ShiftQueue, StartDay, catalogLabel } from './ShiftUi';
 import { useShift } from '../../state/shiftStore';
+import { useUi } from '../../state/uiStore';
 import { getDevice } from '../../engine/network';
 import { topology } from '../../data/topology';
 import { CheckCircle2, Dices, Lock, Unlock } from 'lucide-react';
@@ -159,6 +160,9 @@ function Catalog() {
 export function HelpdeskPanel() {
   const hd = useHelpdesk();
   const show = hd.active && (hd.phase === 'inbox' || hd.phase === 'diagnosing');
+  const pane = useUi((s) => s.mobilePane);
+  // Telefon: w trakcie zgłoszenia panel zajmuje cały ekran albo chowa się (pasek „Zgłoszenie / Narzędzia / Mapa”)
+  const mobileCls = hd.phase === 'diagnosing' ? (pane === 'ticket' ? 'max-h-[calc(100%-1.5rem)] max-lg:bottom-15' : 'max-h-[45%] max-lg:hidden') : 'max-h-[45%]';
   return (
     <AnimatePresence>
       {show && (
@@ -167,7 +171,7 @@ export function HelpdeskPanel() {
           animate={{ y: 0, opacity: 1 }}
           exit={{ y: 40, opacity: 0 }}
           transition={{ type: 'spring', stiffness: 360, damping: 32 }}
-          className="scrollbar-thin absolute inset-x-3 top-3 z-20 mx-auto max-h-[45%] max-w-[680px] overflow-y-auto rounded-2xl border border-ink-600 bg-ink-900/95 shadow-2xl shadow-black/40 backdrop-blur-md lg:static lg:m-3 lg:mr-0 lg:max-h-none lg:w-[380px] lg:max-w-none lg:shrink-0 lg:self-stretch"
+          className={`scrollbar-thin absolute inset-x-3 top-3 z-20 mx-auto ${mobileCls} max-w-[680px] overflow-y-auto rounded-2xl border border-ink-600 bg-ink-900/95 shadow-2xl shadow-black/40 backdrop-blur-md lg:static lg:m-3 lg:mr-0 lg:max-h-none lg:w-[380px] lg:max-w-none lg:shrink-0 lg:self-stretch`}
         >
           {hd.phase === 'inbox' ? <Inbox /> : <TicketWork />}
         </motion.section>

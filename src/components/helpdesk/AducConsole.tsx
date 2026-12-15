@@ -5,7 +5,8 @@
  * reset konta komputera. Każda czynność to „akcja”, którą tryb Help Desk sprawdza tak samo jak polecenie w terminalu.
  * UPROSZCZENIE: prawdziwa konsola ma dziesiątki zakładek; tu są tylko pola przydatne w Help Desku.
  */
-import { BookOpen, Cloud, Copy, KeyRound, LockOpen, Monitor, MonitorCog, Move, Power, SquareTerminal, Trash2, UserPlus, Users, type LucideIcon } from 'lucide-react';
+import { BookOpen, Cloud, Copy, KeyRound, LockOpen, Maximize2, Minimize2, Monitor, MonitorCog, Move, Power, SquareTerminal, Trash2, UserPlus, Users, type LucideIcon } from 'lucide-react';
+import { useUi } from '../../state/uiStore';
 import { useMemo, useState, type ReactNode } from 'react';
 import { activeDirectory } from '../../data/activeDirectory';
 import { topology } from '../../data/topology';
@@ -314,9 +315,12 @@ export function ConsoleTabs({ children }: { children: ReactNode }) {
     ['kb', en ? 'Knowledge base' : 'Baza wiedzy', BookOpen],
   ];
   const deskKey = useHelpdesk((s) => `${s.ticketId}-${s.variantId}-${s.startedAt}`);
+  const toolsMax = useUi((s) => s.toolsMax);
+  const setToolsMax = useUi((s) => s.setToolsMax);
   return (
     <div className="flex h-full flex-col gap-1.5">
-      <div className="scrollbar-thin flex gap-1 overflow-x-auto" role="tablist">
+      <div className="flex items-center gap-1">
+      <div className="scrollbar-thin flex min-w-0 flex-1 gap-1 overflow-x-auto" role="tablist">
         {tabs.map(([k, label, Icon]) => (
           <button
             key={k}
@@ -328,6 +332,16 @@ export function ConsoleTabs({ children }: { children: ReactNode }) {
             <Icon size={13} /> {label}
           </button>
         ))}
+      </div>
+        <button
+          onClick={() => setToolsMax(!toolsMax)}
+          aria-pressed={toolsMax}
+          title={toolsMax ? (en ? 'Show the map' : 'Pokaż mapę') : en ? 'Tools full height' : 'Narzędzia na całą wysokość'}
+          className="hidden shrink-0 items-center gap-1 rounded-lg border border-ink-600 px-2 py-1 text-xs text-slate-400 hover:text-white lg:flex"
+        >
+          {toolsMax ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+          <span className="hidden xl:inline">{toolsMax ? (en ? 'Map' : 'Mapa') : en ? 'Enlarge' : 'Powiększ'}</span>
+        </button>
       </div>
       <div className="min-h-0 flex-1">
         {tab === 'terminal' ? children : tab === 'desktop' ? <WindowsDesktop key={deskKey} /> : tab === 'aduc' ? <AducConsole /> : tab === 'portal' ? <M365Portal /> : <KnowledgeBase />}

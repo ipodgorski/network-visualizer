@@ -20,7 +20,7 @@ export function TopBar() {
 
   return (
     <header className="relative z-30 flex items-center justify-between gap-3 border-b border-ink-700/80 bg-ink-950/70 px-3 py-2.5 backdrop-blur md:px-5">
-      <div className="flex min-w-0 items-center gap-3 max-[380px]:hidden">
+      <div className="flex min-w-0 items-center gap-3 max-[440px]:hidden">
         <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-sky-400/30 bg-sky-400/10 text-sky-300">
           <svg width="20" height="20" viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2.2"><circle cx="16" cy="8" r="3" /><circle cx="7" cy="24" r="3" /><circle cx="25" cy="24" r="3" /><path d="M14.5 10.5 8.5 21.5M17.5 10.5l6 11M10 24h12" /></svg>
         </div>

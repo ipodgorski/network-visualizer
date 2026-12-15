@@ -8,6 +8,7 @@ import { ScenarioPlayer } from './components/scenarios/ScenarioPlayer';
 import { LoadPanel } from './components/load/LoadPanel';
 import { useSim } from './state/simStore';
 import { lazy, Suspense, useState } from 'react';
+import { MobilePaneBar } from './components/layout/MobilePaneBar';
 import { useHelpdesk } from './state/helpdeskStore';
 import { useT } from './i18n/useT';
 import { useScenario } from './state/scenarioStore';
@@ -25,6 +26,11 @@ export default function App() {
   const loadOpen = useSim((s) => s.loadPanelOpen);
   const hdActive = useHelpdesk((s) => s.active);
   const diagnosing = useHelpdesk((s) => s.active && s.phase === 'diagnosing');
+  const toolsMax = useUi((s) => s.toolsMax);
+  const pane = useUi((s) => s.mobilePane);
+  // Telefon: jedna rzecz naraz (zgłoszenie / narzędzia / mapa); duży ekran: opcjonalnie narzędzia na całą wysokość
+  const mapCls = diagnosing ? `${pane === 'map' ? '' : 'max-lg:hidden'} ${toolsMax ? 'lg:hidden' : ''}` : '';
+  const dockCls = `${pane === 'tools' ? 'max-lg:h-full' : 'max-lg:hidden'} ${toolsMax ? 'lg:h-full lg:pt-3' : 'lg:h-[46%]'}`;
   // Raz załadowany Help Desk zostaje w drzewie (animacje wyjścia, zachowany stan okien)
   const [hdLoaded, setHdLoaded] = useState(hdActive);
   if (hdActive && !hdLoaded) setHdLoaded(true);
@@ -34,7 +40,7 @@ export default function App() {
     <MotionConfig reducedMotion="user">
     <div className="flex h-full flex-col">
       <TopBar />
-      <main className="relative flex min-h-0 flex-1">
+      <main className={`relative flex min-h-0 flex-1 ${diagnosing ? 'max-lg:pb-12' : ''}`}>
         <ScenarioPlayer />
         <LoadPanel />
         {hdLoaded && (
@@ -43,7 +49,7 @@ export default function App() {
           </Suspense>
         )}
         <div className="flex min-w-0 flex-1 flex-col">
-        <div className="relative min-h-0 flex-1">
+        <div className={`relative min-h-0 flex-1 ${mapCls}`}>
         <NetworkMap />
         <AnimatePresence>
           {!selection && !scenarioId && !loadOpen && !hdActive && (
@@ -60,7 +66,7 @@ export default function App() {
         </AnimatePresence>
         </div>
         {diagnosing && (
-          <div className="h-[48%] min-h-[220px] shrink-0 px-3 pb-3 lg:h-[46%] lg:pl-3 lg:pr-0">
+          <div className={`min-h-[220px] shrink-0 px-3 pb-3 pt-3 lg:pl-3 lg:pr-0 lg:pt-0 ${dockCls}`}>
             <Suspense fallback={<div className="grid h-full place-items-center rounded-xl border border-ink-600 bg-ink-900/80 text-xs text-slate-500">{t('loading')}</div>}>
               <HelpdeskConsole />
             </Suspense>
@@ -73,6 +79,7 @@ export default function App() {
             <HelpdeskOverlays />
           </Suspense>
         )}
+        {diagnosing && <MobilePaneBar />}
         <AboutModal />
         <AdPanel />
       </main>

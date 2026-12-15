@@ -25,13 +25,25 @@ interface UiState {
   select: (s: Selection) => void;
   toggleIdle: () => void;
   setLegendOpen: (open: boolean) => void;
+  /** Help Desk na dużym ekranie: narzędzia na całą wysokość (mapa schowana). */
+  toolsMax: boolean;
+  setToolsMax: (v: boolean) => void;
+  /** Help Desk na telefonie: co widać – zgłoszenie, narzędzia czy mapa. */
+  mobilePane: MobilePane;
+  setMobilePane: (p: MobilePane) => void;
 }
+
+export type MobilePane = 'ticket' | 'tools' | 'map';
 
 const savedLang = (typeof localStorage !== 'undefined' && localStorage.getItem('lang')) as Lang | null;
 
 export const useUi = create<UiState>((set) => ({
   lang: savedLang === 'en' ? 'en' : 'pl',
   selection: null,
+  toolsMax: false,
+  setToolsMax: (toolsMax) => set({ toolsMax }),
+  mobilePane: 'ticket',
+  setMobilePane: (mobilePane) => set({ mobilePane }),
   idleTraffic: true,
   legendOpen: typeof window !== 'undefined' ? window.innerWidth >= 1700 : true,
   setLang: (lang) => {

@@ -490,6 +490,7 @@ export const useHelpdesk = create<HelpdeskState>((set, get) => {
   openTicket: (id, variantId, patienceAdj = 0, castTo) => {
     const base = tickets.find((x) => x.id === id);
     if (!base) return;
+    useUi.getState().setMobilePane('ticket');
     const who = castTo ?? pickCast(base);
     const t = castTicket(base, who);
     if (!t) return;

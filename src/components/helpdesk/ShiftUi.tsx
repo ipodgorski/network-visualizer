@@ -3,12 +3,13 @@
  * powiadomienia o nowych zgłoszeniach, podsumowanie dnia oraz ekran „Moje postępy”.
  */
 import { AnimatePresence, motion } from 'framer-motion';
-import { AlarmClock, AlertTriangle, BarChart3, CheckCircle2, Circle, Clock, GraduationCap, Hourglass, Mail, Pause, PhoneCall, PhoneIncoming, PhoneOff, Play, Star, Ticket as TicketIcon, XCircle, Headset } from 'lucide-react';
+import { AlarmClock, AlertTriangle, BarChart3, CheckCircle2, Circle, Clock, GraduationCap, Hourglass, Mail, Pause, PhoneCall, PhoneIncoming, PhoneOff, Play, Star, Ticket as TicketIcon, XCircle, Headset, Download, Upload, HardDriveDownload } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { activeDirectory } from '../../data/activeDirectory';
 import { QUICK_CALLS } from '../../data/quickCalls';
 import { castTicket } from '../../engine/cast';
 import { useTutorial } from './Tutorial';
+import { exportProgress, importProgress, parseProgress, progressFileName } from '../../state/progress';
 import { tickets } from '../../data/tickets';
 import { useT } from '../../i18n/useT';
 import { useHelpdesk } from '../../state/helpdeskStore';
@@ -395,6 +396,55 @@ export function DaySummary() {
   );
 }
 
+/** Zapis postępów do pliku JSON i wczytanie ich z pliku (np. na innym komputerze). */
+function ProgressBackup({ x }: { x: (typeof TXT)['pl'] }) {
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const save = () => {
+    const blob = new Blob([JSON.stringify(exportProgress(), null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = progressFileName();
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+  const load = async (file: File | undefined) => {
+    if (!file) return;
+    const r = parseProgress(await file.text());
+    if (!r.ok) {
+      setMsg({ ok: false, text: { json: x.errJson, format: x.errFormat, version: x.errVersion }[r.error] });
+      return;
+    }
+    const res = importProgress(r.data);
+    const skipped = r.skipped ? ` ${x.importSkipped.replace('{n}', String(r.skipped))}` : '';
+    setMsg({ ok: true, text: x.importOk.replace('{t}', String(res.tickets)).replace('{e}', String(res.entries)) + skipped });
+    if (fileRef.current) fileRef.current.value = '';
+  };
+  return (
+    <section className="mt-5 rounded-xl border border-ink-600 bg-ink-850 p-3">
+      <h3 className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+        <HardDriveDownload size={12} /> {x.backup}
+      </h3>
+      <p className="mt-1 text-xs text-slate-400">{x.backupHint}</p>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <button onClick={save} className="flex items-center gap-1.5 rounded-lg border border-ink-600 px-3 py-1.5 text-xs text-slate-200 hover:border-accent/60 hover:text-white">
+          <Download size={13} /> {x.exportBtn}
+        </button>
+        <label className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-ink-600 px-3 py-1.5 text-xs text-slate-200 hover:border-accent/60 hover:text-white">
+          <Upload size={13} /> {x.importBtn}
+          <input ref={fileRef} type="file" accept="application/json,.json" className="sr-only" onChange={(e) => load(e.target.files?.[0])} />
+        </label>
+      </div>
+      {msg && (
+        <p role="status" className={`mt-2 text-xs ${msg.ok ? 'text-emerald-300' : 'text-red-300'}`}>
+          {msg.text}
+        </p>
+      )}
+    </section>
+  );
+}
+
 export function StatsModal() {
   const { lt, lang } = useT();
   const x = TXT[lang];
@@ -475,6 +525,7 @@ export function StatsModal() {
           </button>
         </>
       )}
+      <ProgressBackup x={x} />
     </Modal>
   );
 }
