@@ -1,6 +1,6 @@
 # Wizualizator sieci firmowej z Active Directory
 
-Interaktywna, animowana mapa sieci małej firmy: cztery działy (Biuro, Księgowość, IT, Sprzedaż) po trzy komputery, serwer **Active Directory** (DC01), serwer plików (FS01), router z wyjściem do internetu i Wi-Fi dla gości. Animacje pokazują prostym językiem, co dzieje się w sieci, gdy pracownik włącza komputer, loguje się do domeny, otwiera folder działu albo wchodzi na stronę. Szczegóły techniczne (DHCP, DNS, Kerberos, LDAP, SMB, NAT, ACL) są pod ręką po rozwinięciu. W trybie **Help Desk** rozwiązujesz realistyczne zgłoszenia jak na prawdziwym stanowisku: rozmowa z użytkownikiem, diagnoza, naprawa w terminalu, na pulpicie Windows, w konsoli AD albo w portalu Microsoft 365, notatka i zamknięcie sprawy.
+Interaktywna, animowana mapa sieci małej firmy: cztery działy (Biuro, Księgowość, IT, Sprzedaż) po trzy komputery, serwer **Active Directory** (DC01), serwer plików (FS01), router z firewallem i VPN, Wi-Fi dla pracowników i osobne dla gości, a nad tym chmura Microsoft 365 i pracownik zdalny łączący się z domu przez VPN. Animacje pokazują prostym językiem, co dzieje się w sieci, gdy pracownik włącza komputer, loguje się do domeny, otwiera folder działu albo wchodzi na stronę. Szczegóły techniczne (DHCP, DNS, Kerberos, LDAP, SMB, NAT, ACL) są pod ręką po rozwinięciu. W trybie **Help Desk** rozwiązujesz realistyczne zgłoszenia jak na prawdziwym stanowisku: rozmowa z użytkownikiem, diagnoza, naprawa w terminalu, na pulpicie Windows, w konsoli AD albo w portalu Microsoft 365, notatka i zamknięcie sprawy.
 
 Projekt portfolio na stanowisko **Help Desk / IT Support**. Topologia i konfiguracje odwzorowują moje laboratorium: sieć z Cisco Packet Tracer oraz Windows Server 2022 z AD DS, DNS, DHCP, GPO i udziałami plików.
 
@@ -14,7 +14,8 @@ Projekt portfolio na stanowisko **Help Desk / IT Support**. Topologia i konfigur
 
 | | |
 |---|---|
-| **Mapa sieci** | Internet → router → przełącznik główny (L3) → przełączniki działów → komputery. Każdy dział w swoim VLAN-ie, pod każdym komputerem login zalogowanej osoby z AD. Ruch w tle, zoom i przesuwanie (także pinch). Na telefonie w pionie mapa przechodzi w układ pionowy. |
+| **Ekran startowy** | Przy pierwszej wizycie mówi w kilka sekund, co to za aplikacja, i daje dwie drogi: obejrzeć sieć albo zacząć dzień na Help Desku. Wraca po kliknięciu logo. |
+| **Mapa sieci** | Internet → router z firewallem → przełącznik główny (L3) → przełączniki działów → komputery. Każdy dział w swoim VLAN-ie, pod każdym komputerem login zalogowanej osoby z AD. Jeden punkt dostępowy nadaje dwie sieci Wi-Fi (pracownicy i goście, każda w swoim VLAN-ie). Nad siecią firmy: chmura Microsoft 365 i laptop w domu z tunelem VPN do R1 (po kliknięciu opis prostym językiem i typowe zgłoszenia). Ruch w tle, zoom i przesuwanie (także pinch). Na telefonie w pionie mapa przechodzi w układ pionowy. |
 | **Active Directory** | Okno, które prostym językiem tłumaczy, czym jest AD i gdzie jest na mapie. Działy (OU), pracownicy z ich komputerami (klik pokazuje komputer na mapie), grupy, foldery na FS01 i zasady GPO. Panel każdego komputera pokazuje też jego stronę AD. |
 | **Panel urządzenia** | Interfejsy, VLAN-y, adresy, usługi, użytkownicy i GPO z AD. Fragmenty konfiguracji (Cisco IOS, PowerShell) z przyciskiem „Kopiuj”. |
 | **Scenariusze** | Przydział adresu (DHCP DORA z relay i sondą ARP), logowanie do domeny (DNS SRV → Kerberos → LDAP → GPO przez SMB), otwarcie `\\FS01\Ksiegowosc`, internet przez NAT/PAT, blokada gościa przez ACL. Każdy krok ma prosty opis, a pod nim rozwijane „Szczegóły techniczne”. Play / Pauza / Krok / Wstecz / prędkość 0,5–2×. |
@@ -31,12 +32,14 @@ Dodatkowo: ciemny motyw, przełącznik PL/EN, obsługa `prefers-reduced-motion`,
 
 ## Zrzuty ekranu
 
-| Mapa | Active Directory |
+| Ekran startowy | Mapa |
 |---|---|
-| ![Mapa](docs/mapa.jpg) | ![Active Directory](docs/active-directory.jpg) |
+| ![Ekran startowy](docs/ekran-startowy.jpg) | ![Mapa](docs/mapa.jpg) |
+| **Praca zdalna przez VPN** | **Active Directory** |
+| ![Praca zdalna](docs/praca-zdalna-vpn.jpg) | ![Active Directory](docs/active-directory.jpg) |
 | **Komputer i jego konto w AD** | **Inspektor pakietów (NAT)** |
 | ![Panel komputera](docs/panel-komputera.jpg) | ![Inspektor](docs/inspektor-pakietow.jpg) |
-| **Blokada ACL dla gości** | **Panel urządzenia** |
+| **Blokada ACL dla gości** | **Router: firewall i VPN** |
 | ![ACL](docs/acl-goscie.jpg) | ![Panel](docs/panel-urzadzenia.jpg) |
 | **Obciążenie łączy** | **Tryb awarii** |
 | ![Obciążenie](docs/obciazenie.jpg) | ![Awaria](docs/tryb-awarii.jpg) |
@@ -63,11 +66,13 @@ Dodatkowo: ciemny motyw, przełącznik PL/EN, obsługa `prefers-reduced-motion`,
 | 40 | Goście Wi-Fi | 10.10.40.0/24 | 10.10.40.1 (ACL `GOSCIE-IN`) |
 | 50 | IT | 10.10.50.0/24 | 10.10.50.1 |
 | 60 | Sprzedaż | 10.10.60.0/24 | 10.10.60.1 |
+| 70 | Wi-Fi firmowe | 10.10.70.0/24 | 10.10.70.1 |
 | 99 | Zarządzanie | 10.10.99.0/24 | 10.10.99.1 |
 
-- **R1**: NAT/PAT (overload) na `203.0.113.10` (adres z puli dokumentacyjnej), trasa domyślna do ISP.
+- **R1**: NAT/PAT (overload) na `203.0.113.10` (adres z puli dokumentacyjnej), trasa domyślna do ISP, firewall strefowy (z internetu wchodzą tylko odpowiedzi) i VPN IKEv2 dla pracy zdalnej (pula `10.10.80.0/24`, split tunneling, logowanie kontem z AD przez NPS + MFA).
 - **SW-CORE**: switch L3, routing między VLAN-ami, `ip helper-address 10.10.10.10` dla VLAN-ów klienckich.
-- **DC01**: AD DS, DNS, DHCP. Każdy dział to osobne OU z własną grupą (`GG_Biuro`, `GG_Ksiegowosc`, `GG_IT`, `GG_Sprzedaz`).
+- **AP-01**: dwa SSID na jednym punkcie dostępowym: `Firma` (WPA2-Enterprise, login z AD przez RADIUS/NPS na DC01) → VLAN 70 i `Firma-Goscie` (hasło) → VLAN 40. Do SW-CORE idzie trunkiem z VLAN-ami 40 i 70.
+- **DC01**: AD DS, DNS, DHCP, NPS (RADIUS). Każdy dział to osobne OU z własną grupą (`GG_Biuro`, `GG_Ksiegowosc`, `GG_IT`, `GG_Sprzedaz`).
 - **FS01**: folder każdego działu, dostęp tylko dla grupy tego działu.
 - Goście mają tylko DHCP i Internet: ACL blokuje ruch do `10.10.0.0/16`.
 
@@ -136,6 +141,7 @@ Merytoryka sieciowa ma być poprawna, ale to wizualizacja, nie emulator. Świado
 - Model obciążenia pokazuje ruch żądany, bez TCP i kolejkowania.
 - PAT zawsze zachowuje port źródłowy; adres APIPA jest wyliczany z MAC, a nie losowany.
 - AP działa jako most L2; łącze Wi-Fi jest traktowane jak kabel o realnej przepustowości.
+- Chmura Microsoft 365 i laptop w domu są na mapie poglądowo: pakiety silnika kończą trasę na „Internet / ISP”, a ruch do chmury i w tunelu VPN pokazuje animacja linii.
 - Terminal działa w kontekście użytkownika z doinstalowanym RSAT; `ssh` i polecenia `Get-AD…` uruchamiane są „ze stacji technika”.
 - Na telefonie tryb Help Desk pokazuje jedną rzecz naraz: zgłoszenie, narzędzia albo mapę (dolny pasek).
 - Dziennik zdarzeń ma tylko kilka wpisów wyliczonych z bieżącej awarii; identyfikatory i treści odpowiadają prawdziwym (np. 4740, 5719, 3210).
@@ -146,7 +152,7 @@ Merytoryka sieciowa ma być poprawna, ale to wizualizacja, nie emulator. Świado
 
 ## English summary
 
-An interactive, animated visualizer of a small company network with Active Directory (`firma.local`): four departments with three PCs each, a domain controller, a file server, a router and guest Wi-Fi. Built as a Help Desk / IT Support portfolio project. Every step is explained in plain language first, with technical details one click away. Features: a layered SVG network map with VLAN zones and animated packets; an Active Directory window (departments, people, PCs, groups, folders, GPOs); device panels with Cisco IOS and PowerShell snippets; step-by-step scenarios (DHCP DORA, domain logon with Kerberos, SMB share access, Internet via NAT/PAT, guest ACL block); a packet inspector; link load and failure simulation; and a Help Desk simulator with 35 tickets in 8 categories (AD, network, hardware, printers, software, security, Microsoft 365, remote work). You fix problems where you would at work: a simulated Windows/IOS terminal (including `Test-NetConnection`, `net user /domain`, `arp`, `netstat`, `Get-EventLog`), the caller's Windows desktop (network settings, Windows Update, Teams, OneDrive, Event Viewer), an AD Users and Computers console and a Microsoft 365 admin portal (sign-in block, licences, MFA, mailboxes, Intune devices and BitLocker keys). The workflow mirrors real first-line support: diagnosis before any change, identity verification (with impostor calls), escalation to the right team, a scored ticket note and a knowledge base. A work-day mode adds a clock, an incoming queue with SLA deadlines and interrupting phone calls; a learning mode has no clock, plus a tutorial, three unlockable levels and plain-language explanations of every command. Progress can be exported to and imported from a JSON file. All network data lives in `src/data/`. The engine in `src/engine/` is plain TypeScript with unit tests. Run it with `npm install && npm run dev`.
+An interactive, animated visualizer of a small company network with Active Directory (`firma.local`): four departments with three PCs each, a domain controller, a file server, a router with a firewall and VPN, staff and guest Wi-Fi on one access point, and above it the Microsoft 365 cloud and a remote worker connecting over VPN. Built as a Help Desk / IT Support portfolio project. Every step is explained in plain language first, with technical details one click away. Features: a layered SVG network map with VLAN zones and animated packets; an Active Directory window (departments, people, PCs, groups, folders, GPOs); device panels with Cisco IOS and PowerShell snippets; step-by-step scenarios (DHCP DORA, domain logon with Kerberos, SMB share access, Internet via NAT/PAT, guest ACL block); a packet inspector; link load and failure simulation; and a Help Desk simulator with 35 tickets in 8 categories (AD, network, hardware, printers, software, security, Microsoft 365, remote work). You fix problems where you would at work: a simulated Windows/IOS terminal (including `Test-NetConnection`, `net user /domain`, `arp`, `netstat`, `Get-EventLog`), the caller's Windows desktop (network settings, Windows Update, Teams, OneDrive, Event Viewer), an AD Users and Computers console and a Microsoft 365 admin portal (sign-in block, licences, MFA, mailboxes, Intune devices and BitLocker keys). The workflow mirrors real first-line support: diagnosis before any change, identity verification (with impostor calls), escalation to the right team, a scored ticket note and a knowledge base. A work-day mode adds a clock, an incoming queue with SLA deadlines and interrupting phone calls; a learning mode has no clock, plus a tutorial, three unlockable levels and plain-language explanations of every command. Progress can be exported to and imported from a JSON file. All network data lives in `src/data/`. The engine in `src/engine/` is plain TypeScript with unit tests. Run it with `npm install && npm run dev`.
 
 ## Licencja
 
