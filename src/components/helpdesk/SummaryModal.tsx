@@ -3,8 +3,8 @@
  * przyczyna, lekcja, idealna ścieżka, Twoje kroki i przykładowa notatka.
  */
 import { AnimatePresence, motion } from 'framer-motion';
-import type { ReactNode } from 'react';
-import { ArrowRight, Dices, Inbox, MessageSquareQuote, NotebookPen, PhoneOff, Star } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ArrowRight, ArrowUp, Dices, Inbox, MessageSquareQuote, NotebookPen, PhoneOff, Star, X } from 'lucide-react';
 import { CLOSINGS, satisfactionStars } from '../../data/callers';
 import { describeAction } from '../../engine/actions';
 import { exampleNote } from '../../engine/notes';
@@ -36,6 +36,27 @@ export function SummaryModal() {
   // Okno jest zawsze w drzewie – po powrocie do kolejki zgłoszenia już nie ma, a lista sprawdzeń jeszcze tak
   const steps = ticket ? [...hd.commands, ...hd.checked.map((c) => '🔎 ' + lt(ticket.checks?.find((k) => k.id === c)?.label)), ...hd.actionsDone.map((a) => '⚙ ' + lt(describeAction(a)))] : [];
 
+  // Dalej można przejść dopiero po zakończeniu rozmowy. Klik w przycisk albo X przed tym przewija do wyboru zakończenia i go podświetla.
+  const closingRef = useRef<HTMLElement>(null);
+  const [nudge, setNudge] = useState(false);
+  useEffect(() => {
+    if (!nudge) return;
+    const id = setTimeout(() => setNudge(false), 1600);
+    return () => clearTimeout(id);
+  }, [nudge]);
+  const guard = (go: () => void) => () => {
+    if (closed) return go();
+    closingRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setNudge(true);
+  };
+  const leave = guard(hd.backToInbox);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && leave();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
   return (
     <AnimatePresence>
       {open && (
@@ -48,6 +69,14 @@ export function SummaryModal() {
             animate={{ scale: 1, y: 0 }}
             className="scrollbar-thin max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-ink-600 bg-ink-900 p-5 shadow-2xl"
           >
+            <button
+              onClick={leave}
+              aria-label={closed ? (shiftMode ? x.queue : t('inbox')) : x.closeFirst}
+              title={closed ? (shiftMode ? x.queue : t('inbox')) : x.closeFirst}
+              className="sticky top-0 z-10 float-right -mr-2 -mt-2 rounded-lg border border-ink-600 bg-ink-900/90 p-1.5 text-slate-400 backdrop-blur hover:text-white"
+            >
+              <X size={16} />
+            </button>
             <p className="text-xs uppercase tracking-wider text-emerald-400">{t('ticketSolved')}</p>
             <h2 id="summary-title" className="mt-1 text-xl font-semibold text-white">
               {lt(ticket!.subject)}
@@ -69,7 +98,7 @@ export function SummaryModal() {
                   </h3>
                   <NoteEditor compact />
                 </section>
-                <section className="mt-3 rounded-xl border border-accent/50 bg-sky-400/5 p-3">
+                <section ref={closingRef} className={`mt-3 rounded-xl border p-3 transition-shadow ${nudge ? 'border-amber-300 bg-amber-300/10 ring-2 ring-amber-300/70' : 'border-accent/50 bg-sky-400/5'}`}>
                   <h3 className="flex items-center gap-1.5 text-xs font-semibold text-white">
                     <PhoneOff size={13} /> {x.step2}
                   </h3>
@@ -168,17 +197,22 @@ export function SummaryModal() {
               </section>
             )}
 
-            <div className="mt-5 flex gap-2">
+            {!closed && (
+              <button onClick={guard(() => {})} className="mt-5 flex w-full items-center gap-2 rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-left text-xs text-amber-100 hover:bg-amber-400/15">
+                <ArrowUp size={14} className="shrink-0" /> {x.closeFirst}
+              </button>
+            )}
+            <div className={`${closed ? 'mt-5' : 'mt-2'} flex gap-2`}>
               {shiftMode ? (
-                <button disabled={!closed} className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-accent py-2 text-sm font-semibold text-ink-950 disabled:opacity-40" onClick={hd.backToInbox}>
+                <button aria-disabled={!closed} className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-accent py-2 text-sm font-semibold text-ink-950 aria-disabled:opacity-40" onClick={guard(hd.backToInbox)}>
                   {x.queue} <ArrowRight size={15} />
                 </button>
               ) : (
                 <>
-                  <button disabled={!closed} className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-ink-600 py-2 text-sm text-slate-300 hover:bg-ink-800 disabled:opacity-40" onClick={hd.backToInbox}>
+                  <button aria-disabled={!closed} className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-ink-600 py-2 text-sm text-slate-300 hover:bg-ink-800 aria-disabled:opacity-40" onClick={guard(hd.backToInbox)}>
                     <Inbox size={15} /> {t('inbox')}
                   </button>
-                  <button disabled={!closed} className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-accent py-2 text-sm font-semibold text-ink-950 disabled:opacity-40" onClick={hd.openRandom}>
+                  <button aria-disabled={!closed} className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-accent py-2 text-sm font-semibold text-ink-950 aria-disabled:opacity-40" onClick={guard(hd.openRandom)}>
                     <Dices size={15} /> {t('nextRandom')} <ArrowRight size={15} />
                   </button>
                 </>

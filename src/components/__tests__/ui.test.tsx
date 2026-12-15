@@ -97,10 +97,18 @@ describe('UI – praca nad zgłoszeniem', () => {
       useHelpdesk.getState().verifyIdentity();
       useHelpdesk.getState().applyFix(v.correctFix);
       if (useHelpdesk.getState().phase === 'verifying') useHelpdesk.getState().finishVerification();
-      useHelpdesk.getState().closeCall(0);
     });
+    // Przed zakończeniem rozmowy przycisk nie wychodzi, tylko pokazuje, czego brakuje (i jest X)
+    expect(await screen.findByText(/wybierz u góry, jak kończysz rozmowę/)).toBeTruthy();
+    expect(screen.getAllByLabelText(/wybierz u góry, jak kończysz rozmowę/).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button', { name: /Wróć do kolejki/ }));
+    expect(useHelpdesk.getState().phase).toBe('summary');
+    act(() => useHelpdesk.getState().closeCall(0));
     expect(useHelpdesk.getState().checked.length).toBeGreaterThan(0);
-    fireEvent.click(await screen.findByRole('button', { name: /Wróć do kolejki/ }));
+    // Po zakończeniu rozmowy wychodzi i przycisk na dole, i X u góry
+    const [xBtn, bottomBtn] = await screen.findAllByRole('button', { name: /Wróć do kolejki/ });
+    expect(xBtn && bottomBtn).toBeTruthy();
+    fireEvent.click(bottomBtn);
     expect(useHelpdesk.getState().phase).toBe('inbox');
     expect(screen.queryByRole('alert')).toBeNull();
     expect(await screen.findByRole('button', { name: /Zakończ dzień|Zakończ naukę/ })).toBeTruthy();

@@ -13,6 +13,7 @@ export const summaryTxt = {
     example: 'Przykładowa dobra notatka',
     yours: 'Twoje kroki',
     pts: 'pkt',
+    closeFirst: 'Żeby przejść dalej, wybierz u góry, jak kończysz rozmowę z użytkownikiem.',
   },
   en: {
     step1: '1. Complete the ticket note',
@@ -27,5 +28,6 @@ export const summaryTxt = {
     example: 'Example of a good note',
     yours: 'Your steps',
     pts: 'pts',
+    closeFirst: 'To move on, pick above how you end the call with the user.',
   },
 };
