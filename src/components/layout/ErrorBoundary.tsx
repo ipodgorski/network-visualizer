@@ -6,6 +6,7 @@ import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { useHelpdesk } from '../../state/helpdeskStore';
 import { useScenario } from '../../state/scenarioStore';
 import { useUi } from '../../state/uiStore';
+import { isStaleChunkError, reloadForNewVersion } from '../../lib/staleBuild';
 
 const TXT = {
   pl: {
@@ -14,6 +15,7 @@ const TXT = {
     back: 'Wróć do listy',
     reload: 'Odśwież stronę',
     details: 'Szczegóły błędu (przydadzą się przy zgłaszaniu)',
+    newVersion: 'Jest nowa wersja strony – wczytuję ją…',
   },
   en: {
     title: 'Oops, something went wrong',
@@ -21,6 +23,7 @@ const TXT = {
     back: 'Back to the list',
     reload: 'Reload the page',
     details: 'Error details (useful when reporting it)',
+    newVersion: 'A new version of the site is available – loading it…',
   },
 };
 
@@ -36,6 +39,8 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
+    // Strona sprzed wdrożenia szuka starego pliku – przeładuj raz zamiast pokazywać błąd
+    if (isStaleChunkError(error) && reloadForNewVersion()) return;
     console.error('[ErrorBoundary]', error, info.componentStack);
   }
 
@@ -52,11 +57,12 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
     const { error } = this.state;
     if (!error) return this.props.children;
     const x = TXT[useUi.getState().lang === 'en' ? 'en' : 'pl'];
+    const stale = isStaleChunkError(error);
     return (
       <div role="alert" className="grid h-full place-items-center p-4">
         <div className="w-full max-w-md rounded-2xl border border-ink-600 bg-ink-900 p-5 shadow-2xl">
           <h1 className="text-lg font-semibold text-white">{x.title}</h1>
-          <p className="mt-2 text-sm leading-relaxed text-slate-300">{x.body}</p>
+          <p className="mt-2 text-sm leading-relaxed text-slate-300">{stale ? x.newVersion : x.body}</p>
           <div className="mt-4 flex gap-2">
             <button onClick={this.recover} className="flex-1 rounded-lg bg-accent py-2 text-sm font-semibold text-ink-950">
               {x.back}
