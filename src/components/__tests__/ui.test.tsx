@@ -47,7 +47,8 @@ describe('UI – katalog i poziomy', () => {
     const locked = screen.getByText('„Relacja zaufania… nie powiodła się”').closest('button')!;
     expect(locked.hasAttribute('disabled')).toBe(true);
     fireEvent.click(screen.getByLabelText(/Wszystkie poziomy/));
-    expect(screen.queryAllByText('zablokowany').length).toBe(0);
+    // Na wolniejszej maszynie (CI) przerysowanie po leniwym załadowaniu panelu może przyjść chwilę później
+    await waitFor(() => expect(screen.queryAllByText('zablokowany').length).toBe(0));
     expect(screen.getByText('„Relacja zaufania… nie powiodła się”').closest('button')!.hasAttribute('disabled')).toBe(false);
   });
 
