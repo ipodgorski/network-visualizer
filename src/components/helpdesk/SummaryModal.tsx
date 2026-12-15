@@ -3,10 +3,22 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { useT } from '../../i18n/useT';
 import { computeScore, getTicket, getVariant, useHelpdesk } from '../../state/helpdeskStore';
 import { fmtTime } from './HelpdeskPanel';
+import { CLOSINGS, satisfactionStars } from '../../data/callers';
+import { useShift } from '../../state/shiftStore';
+
+const TXT = {
+  pl: { closeCall: 'Zakończ rozmowę z użytkownikiem', sat: 'Zadowolenie użytkownika', queue: 'Wróć do kolejki', late: 'Po terminie – użytkownik czekał za długo.', ontime: 'W terminie.' },
+  en: { closeCall: 'End the call with the user', sat: 'User satisfaction', queue: 'Back to the queue', late: 'Overdue – the user waited too long.', ontime: 'On time.' },
+};
 
 export function SummaryModal() {
-  const { t, lt } = useT();
+  const { t, lt, lang } = useT();
+  const x = TXT[lang];
   const hd = useHelpdesk();
+  const shiftMode = useShift((s) => s.mode);
+  const lastDone = useShift((s) => s.queue.filter((q) => q.status === 'done').at(-1));
+  const closed = hd.closing !== null;
+  const sat = satisfactionStars(hd.patience);
   const ticket = getTicket(hd.ticketId);
   const variant = getVariant(ticket, hd.variantId);
   const open = hd.active && hd.phase === 'summary' && !!ticket && !!variant;
@@ -37,6 +49,26 @@ export function SummaryModal() {
               ))}
               <span className="ml-3 align-middle font-mono text-base text-slate-300">{score} pkt</span>
             </div>
+            {!closed ? (
+              <section className="mt-4 rounded-xl border border-accent/50 bg-sky-400/5 p-3">
+                <h3 className="text-xs font-semibold text-white">📞 {x.closeCall}</h3>
+                <div className="mt-2 space-y-1.5">
+                  {CLOSINGS.map((c, i) => (
+                    <button key={i} onClick={() => hd.closeCall(i)} className="block w-full rounded-lg border border-dashed border-ink-600 px-2.5 py-1.5 text-left text-xs text-slate-200 hover:border-sky-400/60 hover:text-white">
+                      {lt(c.label)}
+                    </button>
+                  ))}
+                </div>
+              </section>
+            ) : (
+              <section className="mt-4 rounded-xl border border-ink-600 bg-ink-850 p-3 text-xs">
+                <p className="text-slate-300">💬 „{lt(CLOSINGS[hd.closing!].reply)}”</p>
+                <p className="mt-1.5 text-slate-400">
+                  {x.sat}: <span className="text-base text-amber-300">{'★'.repeat(sat)}<span className="text-ink-600">{'★'.repeat(5 - sat)}</span></span>
+                  {shiftMode === 'timed' && lastDone?.slaMet !== undefined && <span className={lastDone.slaMet ? 'ml-2 text-emerald-300' : 'ml-2 text-red-300'}>{lastDone.slaMet ? x.ontime : x.late}</span>}
+                </p>
+              </section>
+            )}
             <dl className="mt-4 grid grid-cols-4 gap-2 text-center">
               {[
                 [t('time'), fmtTime(hd.endedAt - hd.startedAt)],
@@ -78,12 +110,20 @@ export function SummaryModal() {
               </section>
             )}
             <div className="mt-5 flex gap-2">
-              <button className="flex-1 rounded-lg border border-ink-600 py-2 text-sm text-slate-300 hover:bg-ink-800" onClick={hd.backToInbox}>
-                {t('inbox')}
-              </button>
-              <button className="flex-1 rounded-lg bg-accent py-2 text-sm font-semibold text-ink-950" onClick={hd.openRandom}>
-                🎲 {t('nextRandom')} →
-              </button>
+              {shiftMode ? (
+                <button disabled={!closed} className="flex-1 rounded-lg bg-accent py-2 text-sm font-semibold text-ink-950 disabled:opacity-40" onClick={hd.backToInbox}>
+                  {x.queue} →
+                </button>
+              ) : (
+                <>
+                  <button disabled={!closed} className="flex-1 rounded-lg border border-ink-600 py-2 text-sm text-slate-300 hover:bg-ink-800 disabled:opacity-40" onClick={hd.backToInbox}>
+                    {t('inbox')}
+                  </button>
+                  <button disabled={!closed} className="flex-1 rounded-lg bg-accent py-2 text-sm font-semibold text-ink-950 disabled:opacity-40" onClick={hd.openRandom}>
+                    🎲 {t('nextRandom')} →
+                  </button>
+                </>
+              )}
             </div>
           </motion.div>
         </motion.div>

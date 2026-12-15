@@ -11,6 +11,11 @@ import { deriveTopology } from '../engine/network';
 import { execute, prompt, type Line, type TermSession } from '../engine/terminal';
 import type { Fault, Scenario, Ticket, TicketCategory, TicketVariant } from '../types';
 import { useScenario } from './scenarioStore';
+import { CLOSINGS, GENERIC_QUESTIONS, GREETINGS, NUDGES, NUDGE_REPLIES, PATIENCE, STILL_BROKEN, personaOf, politeForm, satisfactionStars, startPatience } from '../data/callers';
+import type { LocalizedText } from '../types';
+import { useHistory } from './historyStore';
+import { useShift } from './shiftStore';
+import { loadJson, pickWeighted, saveJson } from './ticketPick';
 import { useUi } from './uiStore';
 
 export type Phase = 'inbox' | 'diagnosing' | 'verifying' | 'summary';
@@ -19,6 +24,11 @@ export interface TermEntry {
   prompt?: string;
   input?: string;
   lines: Line[];
+}
+
+export interface ChatMsg {
+  from: 'tech' | 'user' | 'system';
+  text: LocalizedText;
 }
 
 export interface BestResult {
@@ -48,10 +58,25 @@ interface HelpdeskState {
   /** Zadane pytania (indeksy) i wykonane sprawdzenia na miejscu (id). */
   asked: number[];
   checked: string[];
-  consoleTab: 'terminal' | 'aduc';
+  consoleTab: 'terminal' | 'aduc' | 'desktop';
   filter: TicketCategory | 'all';
+  /** Rozmowa z użytkownikiem. */
+  chat: ChatMsg[];
+  patience: number;
+  greeted: boolean;
+  genericAsked: string[];
+  nudgesShown: number;
+  nudgePending: boolean;
+  /** Wybrane zakończenie rozmowy (indeks CLOSINGS) – po nim liczymy zadowolenie. */
+  closing: number | null;
 
-  setConsoleTab: (t: 'terminal' | 'aduc') => void;
+  setConsoleTab: (t: 'terminal' | 'aduc' | 'desktop') => void;
+  greet: (i: number) => void;
+  askGeneric: (id: string) => void;
+  answerNudge: (i: number) => void;
+  /** Spadek cierpliwości z upływem czasu (tylko „Dzień pracy”). */
+  decay: (points: number) => void;
+  closeCall: (i: number) => void;
   setFilter: (f: TicketCategory | 'all') => void;
   /** Losuje zgłoszenie (z bieżącego filtra), z mniejszą szansą na już rozwiązane. */
   openRandom: () => void;
@@ -59,7 +84,7 @@ interface HelpdeskState {
   check: (id: string) => void;
   enter: () => void;
   exit: () => void;
-  openTicket: (id: string) => void;
+  openTicket: (id: string, variantId?: string, patienceAdj?: number) => void;
   backToInbox: () => void;
   run: (line: string) => void;
   showHint: () => void;
@@ -67,27 +92,7 @@ interface HelpdeskState {
   finishVerification: () => void;
 }
 
-const loadJson = <T,>(key: string, fallback: T): T => {
-  try {
-    return JSON.parse(localStorage.getItem(key) ?? '') as T;
-  } catch {
-    return fallback;
-  }
-};
-
-/** Waga losowania: nowe zgłoszenie 1, rozwiązane raz 1/3, dwa razy 1/5… */
-export const ticketWeight = (solvedCount: number) => 1 / (1 + 2 * solvedCount);
-
-export function pickWeighted(list: Ticket[], solved: Record<string, number>, exclude: string | null, rnd = Math.random()): Ticket | undefined {
-  const pool = list.length > 1 ? list.filter((t) => t.id !== exclude) : list;
-  const total = pool.reduce((sum, t) => sum + ticketWeight(solved[t.id] ?? 0), 0);
-  let r = rnd * total;
-  for (const t of pool) {
-    r -= ticketWeight(solved[t.id] ?? 0);
-    if (r <= 0) return t;
-  }
-  return pool.at(-1);
-}
+export { ticketWeight, pickWeighted } from './ticketPick';
 
 export const getTicket = (id: string | null): Ticket | undefined => tickets.find((t) => t.id === id);
 /** Na którym komputerze i jako kto działa terminal dla danego zgłoszenia. */
@@ -143,8 +148,15 @@ export const useHelpdesk = create<HelpdeskState>((set, get) => ({
   sessionFaults: [],
   term: [],
   session: { mapped: {} },
-  best: typeof localStorage !== 'undefined' ? loadJson('helpdesk-best', {}) : {},
-  solved: typeof localStorage !== 'undefined' ? loadJson('helpdesk-solved', {}) : {},
+  best: loadJson('helpdesk-best', {}),
+  solved: loadJson('helpdesk-solved', {}),
+  chat: [],
+  patience: 80,
+  greeted: false,
+  genericAsked: [],
+  nudgesShown: 0,
+  nudgePending: false,
+  closing: null,
   asked: [],
   checked: [],
   consoleTab: 'terminal',
@@ -156,9 +168,83 @@ export const useHelpdesk = create<HelpdeskState>((set, get) => ({
     const s = get();
     const list = tickets.filter((t) => s.filter === 'all' || t.category === s.filter);
     const t = pickWeighted(list, s.solved, s.ticketId);
+    useShift.getState().setCurrent(null);
     if (t) get().openTicket(t.id);
   },
-  ask: (i) => set((s) => (s.asked.includes(i) ? {} : { asked: [...s.asked, i] })),
+  ask: (i) => {
+    const s = get();
+    const t = getTicket(s.ticketId);
+    const q = t?.questions?.[i];
+    if (!q || s.asked.includes(i)) return;
+    set({ asked: [...s.asked, i], chat: [...s.chat, { from: 'tech', text: q.q }, { from: 'user', text: q.aByVariant?.[s.variantId ?? ''] ?? q.a }] });
+    get().decay(PATIENCE.ticketQuestion);
+  },
+  greet: (i) => {
+    const s = get();
+    const g = GREETINGS[i];
+    if (!g || s.greeted) return;
+    set({ greeted: true, chat: [...s.chat, { from: 'tech', text: g.label }, { from: 'user', text: g.reply }] });
+    get().decay(-g.delta);
+  },
+  askGeneric: (id) => {
+    const s = get();
+    const t = getTicket(s.ticketId);
+    const g = GENERIC_QUESTIONS.find((x) => x.id === id);
+    if (!t || !g || s.genericAsked.includes(id)) return;
+    const p = personaOf(t.reporter.user);
+    const a = g.answer(p, t.category);
+    const q = { pl: politeForm(g.q.pl, p), en: g.q.en };
+    set({ genericAsked: [...s.genericAsked, id], chat: [...s.chat, { from: 'tech', text: q }, { from: 'user', text: { pl: politeForm(a.pl, p), en: a.en } }] });
+    get().decay(PATIENCE.genericQuestion);
+  },
+  answerNudge: (i) => {
+    const s = get();
+    const r = NUDGE_REPLIES[i];
+    if (!r || !s.nudgePending) return;
+    set({ nudgePending: false, chat: [...s.chat, { from: 'tech', text: r.label }, { from: 'user', text: r.reply }] });
+    get().decay(-r.delta);
+  },
+  decay: (points) => {
+    const s = get();
+    if (s.phase !== 'diagnosing') return;
+    const patience = Math.max(0, Math.min(100, s.patience - points));
+    const threshold = [50, 25][s.nudgesShown];
+    if (points > 0 && threshold !== undefined && patience < threshold && !s.nudgePending) {
+      set({ patience, nudgesShown: s.nudgesShown + 1, nudgePending: true, chat: [...s.chat, { from: 'user', text: NUDGES[s.nudgesShown] }] });
+      return;
+    }
+    set({ patience });
+  },
+  closeCall: (i) => {
+    const s = get();
+    const t = getTicket(s.ticketId);
+    const v = getVariant(t, s.variantId);
+    const c = CLOSINGS[i];
+    if (!t || !v || !c || s.closing !== null) return;
+    const shift = useShift.getState();
+    const score = computeScore(s, v.idealPath.length);
+    let patience = Math.max(0, Math.min(100, s.patience + c.delta));
+    const inShift = shift.mode !== null && shift.currentUid !== null;
+    const cur = inShift ? shift.queue.find((q) => q.uid === shift.currentUid) : undefined;
+    const late = !!cur && cur.deadline !== null && shift.minutes > cur.deadline;
+    if (late) patience = Math.max(0, patience - 20);
+    const satisfaction = satisfactionStars(patience);
+    const res = inShift ? shift.complete(score, satisfaction, s.solved) : null;
+    useHistory.getState().add({
+      at: Date.now(),
+      ticketId: t.id,
+      variantId: v.id,
+      category: t.category,
+      score,
+      timeMs: s.endedAt - s.startedAt,
+      hints: s.hintsShown,
+      wrongFixes: s.wrongFixes.length,
+      satisfaction,
+      mode: inShift ? shift.mode! : 'practice',
+      slaMet: res?.slaMet,
+    });
+    set({ closing: i, patience, chat: [...s.chat, { from: 'tech', text: c.label }, { from: 'user', text: c.reply }] });
+  },
   check: (id) => set((s) => (s.checked.includes(id) ? {} : { checked: [...s.checked, id] })),
 
   enter: () => {
@@ -167,13 +253,14 @@ export const useHelpdesk = create<HelpdeskState>((set, get) => ({
   },
   exit: () => {
     useScenario.getState().close();
+    useShift.getState().close();
     set({ active: false, phase: 'inbox', ticketId: null, sessionFaults: [] });
   },
-  openTicket: (id) => {
+  openTicket: (id, variantId, patienceAdj = 0) => {
     const t = getTicket(id);
     if (!t) return;
     // Losowanie wariantu – to samo zgłoszenie może mieć różne przyczyny
-    const v = t.variants[Math.floor(Math.random() * t.variants.length)];
+    const v = t.variants.find((x) => x.id === variantId) ?? t.variants[Math.floor(Math.random() * t.variants.length)];
     useScenario.getState().close();
     set({
       phase: 'diagnosing',
@@ -191,6 +278,13 @@ export const useHelpdesk = create<HelpdeskState>((set, get) => ({
       asked: [],
       checked: [],
       consoleTab: 'terminal',
+      chat: [],
+      patience: Math.max(20, startPatience(t.reporter.user, t.priority) - patienceAdj),
+      greeted: false,
+      genericAsked: [],
+      nudgesShown: 0,
+      nudgePending: false,
+      closing: null,
     });
   },
   backToInbox: () => {
@@ -233,7 +327,8 @@ export const useHelpdesk = create<HelpdeskState>((set, get) => ({
     const v = getVariant(t, s.variantId);
     if (!t || !v || s.phase !== 'diagnosing') return;
     if (fixId !== v.correctFix) {
-      set({ wrongFixes: [...s.wrongFixes, fixId], lastFeedback: { fixId, ok: false } });
+      set({ wrongFixes: [...s.wrongFixes, fixId], lastFeedback: { fixId, ok: false }, chat: [...s.chat, { from: 'user', text: STILL_BROKEN[Math.min(s.wrongFixes.length, STILL_BROKEN.length - 1)] }] });
+      get().decay(PATIENCE.wrongFix);
       return;
     }
     // Naprawa poprawna: awaria znika, odtwarzamy scenariusz pokazujący, że wszystko działa
@@ -256,9 +351,9 @@ export const useHelpdesk = create<HelpdeskState>((set, get) => ({
     const prev = s.best[t.id];
     const result = { score, timeMs: s.endedAt - s.startedAt, commands: s.commands.length };
     const best = !prev || score > prev.score || (score === prev.score && result.timeMs < prev.timeMs) ? { ...s.best, [t.id]: result } : s.best;
-    localStorage.setItem('helpdesk-best', JSON.stringify(best));
+    saveJson('helpdesk-best', best);
     const solved = { ...s.solved, [t.id]: (s.solved[t.id] ?? 0) + 1 };
-    localStorage.setItem('helpdesk-solved', JSON.stringify(solved));
+    saveJson('helpdesk-solved', solved);
     useScenario.getState().close();
     set({ phase: 'summary', best, solved });
   },

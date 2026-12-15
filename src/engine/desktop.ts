@@ -1,0 +1,163 @@
+/**
+ * Stan pulpitu Windows komputera zgłaszającego – liczony z tej samej topologii i AD co terminal.
+ * Dzięki temu pulpit, terminal i mapa zawsze pokazują to samo: odłączony kabel, wygasłe hasło, pełny dysk…
+ * UPROSZCZENIE: to podgląd (tylko do odczytu); naprawę wybiera się w panelu „Naprawa”.
+ */
+import { findUser, gposFor } from './ad';
+import { canLocateDc, hostL2, reachIp, resolve, shareAccess } from './diagnostics';
+import { prefixToMask } from './ip';
+import { getDevice, primaryIface } from './network';
+import type { ActiveDirectory, DeviceId, LocalizedText, Topology } from '../types';
+
+export interface Mail {
+  from: string;
+  subject: LocalizedText;
+  body: LocalizedText;
+  time: string;
+  suspicious?: boolean;
+}
+
+/** Dodatki zależne od zgłoszenia – rzeczy, których nie widać w sieci (ekran, poczta, komunikaty). */
+export interface DeskOverride {
+  display?: 'extend' | 'duplicate';
+  /** Komunikat logowania zamiast pulpitu. */
+  logon?: LocalizedText;
+  popups?: LocalizedText[];
+  mails?: Mail[];
+  printer?: 'jam';
+  folders?: [string, number][];
+  /** Na monitorze użytkownika nie ma obrazu (zdalnie pulpit działa normalnie). */
+  localScreenDark?: boolean;
+}
+
+export interface DesktopState {
+  host: DeviceId;
+  hostname: string;
+  user: string;
+  displayName: string;
+  laptop: boolean;
+  power: 'on' | 'off';
+  /** Zdalnie (RDP ze stacji technika) czy trzeba podejść do biurka. */
+  access: 'remote' | 'desk';
+  logon: LocalizedText | null;
+  net: {
+    connected: boolean;
+    mode: 'dhcp' | 'static' | 'apipa' | 'none';
+    ip?: string;
+    mask?: string;
+    gateway?: string;
+    dns: string[];
+    internet: boolean;
+    domain: boolean;
+  };
+  drives: { letter: string; label: string; unc?: string; freeGb: number; sizeGb: number; available: boolean }[];
+  services: { name: string; display: string; running: boolean }[];
+  printer: { status: 'ready' | 'offline' | 'jam' | 'spooler' };
+  display: 'extend' | 'duplicate';
+  folders: [string, number][];
+  mails: Mail[];
+  popups: LocalizedText[];
+  perf: { cpu: number; ram: number; disk: number };
+  localScreenDark: boolean;
+}
+
+const T = (pl: string, en: string): LocalizedText => ({ pl, en });
+export const TECH_PC = 'PC-IT-01';
+const INTERNET_IP = '198.51.100.24';
+
+const BASE_MAILS: Mail[] = [
+  { from: 'kadry@firma.local', subject: T('Wigilia firmowa – zapisy do piątku', 'Company Christmas party – sign up by Friday'), body: T('Zapraszamy na wigilię firmową 22.12 o 15:00. Zapisy w kadrach.', 'Join us for the Christmas party on 22 Dec at 3 pm. Sign up with HR.'), time: '07:52' },
+  { from: 'helpdesk@firma.local', subject: T('Przypomnienie: hasło zmieniamy co 90 dni', 'Reminder: passwords change every 90 days'), body: T('Nigdy nie podawaj hasła przez telefon ani mail. IT nigdy o nie nie prosi.', 'Never give your password by phone or email. IT never asks for it.'), time: 'pon.' },
+];
+
+const LOCAL_SERVICES: [string, string][] = [
+  ['Spooler', 'Bufor wydruku / Print Spooler'],
+  ['Dnscache', 'Klient DNS / DNS Client'],
+  ['LanmanWorkstation', 'Stacja robocza / Workstation'],
+  ['Netlogon', 'Netlogon'],
+  ['wuauserv', 'Windows Update'],
+];
+
+export function desktopState(topo: Topology, ad: ActiveDirectory, host: DeviceId, user: string, ov: DeskOverride = {}): DesktopState {
+  const dev = getDevice(topo, host);
+  const u = findUser(ad, user);
+  const nic = primaryIface(dev);
+  const power = dev.interfaces.every((i) => i.status === 'down') && !!dev.interfaces.length && dev.kind !== 'laptop' ? 'off' : 'on';
+  const l2 = hostL2(topo, host);
+  const ip = nic.ip;
+  const connected = l2.media && power === 'on';
+  const domainOk = connected && canLocateDc(topo, host);
+  const techIp = primaryIface(getDevice(topo, TECH_PC)).ip?.address ?? '';
+  // Pulpit zdalny działa tylko, gdy ruch przechodzi w obie strony (np. adres z innej sieci = brak odpowiedzi)
+  const fromTech = host === TECH_PC || (!!ip && connected && reachIp(topo, TECH_PC, ip.address).ok && reachIp(topo, host, techIp).ok);
+  const laptop = dev.kind === 'laptop';
+
+  let logon: LocalizedText | null = ov.logon ?? null;
+  if (!logon && u) {
+    if (!u.enabled) logon = T('Twoje konto zostało wyłączone. Skontaktuj się z administratorem systemu.', 'Your account has been disabled. Please see your system administrator.');
+    else if (u.lockedOut) logon = T('Konto, do którego się odwołano, jest zablokowane i nie można się na nie zalogować.', 'The referenced account is currently locked out and may not be logged on to.');
+    else if (u.passwordExpired) logon = T('Hasło użytkownika musi zostać zmienione przed zalogowaniem.', "The user's password must be changed before signing in.");
+    else if (dev.trustBroken) logon = T('Relacja zaufania między tą stacją roboczą a domeną podstawową nie powiodła się.', 'The trust relationship between this workstation and the primary domain failed.');
+  }
+
+  const internet = connected && reachIp(topo, host, INTERNET_IP).ok && resolve(topo, host, 'portal.example.com').ok;
+
+  // Dyski: C: + dyski sieciowe z GPO (jak w net use)
+  const free = dev.diskFreeGb ?? 118.4;
+  const drives: DesktopState['drives'] = [{ letter: 'C:', label: 'Windows', freeGb: free, sizeGb: 237.5, available: true }];
+  if (u && domainOk && !logon) {
+    ad.shares.forEach((s) => {
+      const gpoMaps = s.driveLetter === 'K:' && gposFor(ad, u.ou).includes('GPO_Mapowanie_Dyskow');
+      if (!gpoMaps || shareAccess(ad, u.sam, s.unc) !== 'ok') return;
+      const r = resolve(topo, host, s.server);
+      const available = r.ok && reachIp(topo, host, r.address).ok;
+      drives.push({ letter: s.driveLetter!, label: s.unc.split('\\').pop()!, unc: s.unc, freeGb: 812, sizeGb: 1024, available });
+    });
+  }
+
+  const services = LOCAL_SERVICES.map(([name, display]) => ({ name, display, running: !dev.services?.some((s) => s.name === name && !s.running) }));
+  const spoolerDown = services.some((s) => s.name === 'Spooler' && !s.running);
+  const prn = getDevice(topo, 'PRN-BIURO');
+  const prnIp = primaryIface(prn).ip?.address ?? '10.10.20.250';
+  const prnOnline = connected && reachIp(topo, host, prnIp).ok;
+  const printer: DesktopState['printer'] = { status: spoolerDown ? 'spooler' : !prnOnline ? 'offline' : ov.printer === 'jam' ? 'jam' : 'ready' };
+
+  const popups = [...(ov.popups ?? [])];
+  if (free < 2) popups.push(T('Za mało miejsca na dysku. Brakuje miejsca na dysku Windows (C:).', 'Low disk space. You are running out of disk space on Windows (C:).'));
+  if (power === 'on' && !connected) popups.push(laptop ? T('Brak połączenia z Wi-Fi.', 'Not connected to Wi-Fi.') : T('Kabel sieciowy jest odłączony.', 'A network cable is unplugged.'));
+
+  return {
+    host,
+    hostname: dev.hostname,
+    user,
+    displayName: u?.displayName ?? (user === 'gosc' ? 'Gość' : user),
+    laptop,
+    power,
+    access: fromTech ? 'remote' : 'desk',
+    logon: power === 'on' ? logon : null,
+    net: {
+      connected,
+      mode: !connected || !ip ? 'none' : ip.source,
+      ip: connected ? ip?.address : undefined,
+      mask: connected && ip ? prefixToMask(ip.prefix) : undefined,
+      gateway: connected ? ip?.gateway : undefined,
+      dns: connected ? (ip?.dns ?? []) : [],
+      internet,
+      domain: domainOk,
+    },
+    drives,
+    services,
+    printer,
+    display: ov.display ?? 'extend',
+    folders: ov.folders ?? [
+      ['Dokumenty', 4.2],
+      ['Pulpit', 1.1],
+      ['Pobrane', 2.8],
+      ['Wideo', 0.4],
+    ],
+    mails: [...(ov.mails ?? []), ...BASE_MAILS],
+    popups,
+    perf: { cpu: 7, ram: 46, disk: free < 2 ? 100 : 3 },
+    localScreenDark: !!ov.localScreenDark,
+  };
+}

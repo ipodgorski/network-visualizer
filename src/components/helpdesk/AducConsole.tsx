@@ -11,6 +11,7 @@ import { deriveAd } from '../../engine/ad';
 import { useT } from '../../i18n/useT';
 import { activeFaults, useHelpdesk } from '../../state/helpdeskStore';
 import type { AdUser } from '../../types';
+import { WindowsDesktop } from './WindowsDesktop';
 
 const TXT = {
   pl: {
@@ -147,11 +148,12 @@ export function ConsoleTabs({ children }: { children: ReactNode }) {
   const { lang } = useT();
   const tab = useHelpdesk((s) => s.consoleTab);
   const setTab = useHelpdesk((s) => s.setConsoleTab);
-  const labels = { terminal: lang === 'en' ? 'Terminal (PowerShell / ssh)' : 'Terminal (PowerShell / ssh)', aduc: lang === 'en' ? 'AD Users and Computers' : 'Użytkownicy i komputery AD' };
+  const labels = { terminal: 'Terminal (PowerShell / ssh)', aduc: lang === 'en' ? 'AD Users and Computers' : 'Użytkownicy i komputery AD', desktop: lang === 'en' ? "User's desktop" : 'Pulpit użytkownika' };
+  const deskKey = useHelpdesk((s) => `${s.ticketId}-${s.variantId}-${s.startedAt}`);
   return (
     <div className="flex h-full flex-col gap-1.5">
       <div className="flex gap-1" role="tablist">
-        {(['terminal', 'aduc'] as const).map((k) => (
+        {(['terminal', 'desktop', 'aduc'] as const).map((k) => (
           <button
             key={k}
             role="tab"
@@ -163,7 +165,7 @@ export function ConsoleTabs({ children }: { children: ReactNode }) {
           </button>
         ))}
       </div>
-      <div className="min-h-0 flex-1">{tab === 'terminal' ? children : <AducConsole />}</div>
+      <div className="min-h-0 flex-1">{tab === 'terminal' ? children : tab === 'desktop' ? <WindowsDesktop key={deskKey} /> : <AducConsole />}</div>
     </div>
   );
 }

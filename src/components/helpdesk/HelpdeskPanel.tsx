@@ -5,6 +5,10 @@ import { tickets } from '../../data/tickets';
 import { useT } from '../../i18n/useT';
 import { getTicket, getVariant, ticketWeight, useHelpdesk } from '../../state/helpdeskStore';
 import type { TicketCategory } from '../../types';
+import { CATEGORY } from './categories';
+import { Conversation } from './Conversation';
+import { ShiftClock, ShiftQueue, StartDay, catalogLabel } from './ShiftUi';
+import { useShift } from '../../state/shiftStore';
 import { getDevice } from '../../engine/network';
 import { topology } from '../../data/topology';
 
@@ -28,17 +32,32 @@ function Timer({ from }: { from: number }) {
   return <>{fmtTime(now - from)}</>;
 }
 
-/** Kategorie zgłoszeń – nazwy i kolory (do filtra i plakietek). */
-export const CATEGORY: Record<TicketCategory, { pl: string; en: string; cls: string }> = {
-  ad: { pl: 'Konta i AD', en: 'Accounts & AD', cls: 'border-indigo-400/40 text-indigo-200' },
-  network: { pl: 'Sieć', en: 'Network', cls: 'border-sky-400/40 text-sky-200' },
-  hardware: { pl: 'Sprzęt', en: 'Hardware', cls: 'border-orange-400/40 text-orange-200' },
-  printer: { pl: 'Drukarki', en: 'Printers', cls: 'border-teal-400/40 text-teal-200' },
-  software: { pl: 'Oprogramowanie', en: 'Software', cls: 'border-violet-400/40 text-violet-200' },
-  security: { pl: 'Bezpieczeństwo', en: 'Security', cls: 'border-rose-400/40 text-rose-200' },
-};
+export { CATEGORY } from './categories';
 
 function Inbox() {
+  const mode = useShift((s) => s.mode);
+  const { lang } = useT();
+  if (mode) {
+    return (
+      <div className="p-4">
+        <ShiftQueue />
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-1 pt-4">
+      <div className="px-4">
+        <StartDay />
+      </div>
+      <details className="group" open>
+        <summary className="cursor-pointer px-4 pt-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500 hover:text-slate-300">{catalogLabel(lang)}</summary>
+        <Catalog />
+      </details>
+    </div>
+  );
+}
+
+function Catalog() {
   const { t, lt, lang } = useT();
   const { openTicket, openRandom, best, solved, filter, setFilter } = useHelpdesk();
   const list = tickets.filter((tk) => filter === 'all' || tk.category === filter);
@@ -119,28 +138,9 @@ function Investigation() {
   const hd = useHelpdesk();
   const ticket = getTicket(hd.ticketId)!;
   const vid = hd.variantId ?? '';
-  if (!ticket.questions?.length && !ticket.checks?.length) return null;
+  if (!ticket.checks?.length) return null;
   return (
     <div className="space-y-3">
-      {!!ticket.questions?.length && (
-        <section>
-          <h3 className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">💬 {t('askUser')}</h3>
-          <div className="space-y-1.5">
-            {ticket.questions.map((q, i) =>
-              hd.asked.includes(i) ? (
-                <div key={i} className="space-y-1 text-xs">
-                  <p className="ml-6 rounded-lg rounded-tr-sm bg-sky-500/15 px-2.5 py-1.5 text-sky-100">{lt(q.q)}</p>
-                  <p className="mr-6 rounded-lg rounded-tl-sm bg-ink-800 px-2.5 py-1.5 text-slate-200">{lt(q.aByVariant?.[vid] ?? q.a)}</p>
-                </div>
-              ) : (
-                <button key={i} onClick={() => hd.ask(i)} className="block w-full rounded-lg border border-dashed border-ink-600 px-2.5 py-1.5 text-left text-xs text-slate-300 hover:border-sky-400/60 hover:text-white">
-                  {lt(q.q)}
-                </button>
-              ),
-            )}
-          </div>
-        </section>
-      )}
       {!!ticket.checks?.length && (
         <section>
           <h3 className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">🔎 {t('checkOnSite')}</h3>
@@ -177,10 +177,11 @@ function ActiveTicket() {
   return (
     <div className="space-y-4 p-4">
       <div className="flex items-center justify-between">
-        <button className="text-xs text-slate-400 hover:text-white" onClick={hd.backToInbox}>
+        <button className="shrink-0 whitespace-nowrap text-xs text-slate-400 hover:text-white" onClick={() => { useShift.getState().setCurrent(null); hd.backToInbox(); }}>
           ← {t('inbox')}
         </button>
-        <div className="flex items-center gap-3 font-mono text-xs text-slate-400">
+        <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-0.5 whitespace-nowrap font-mono text-xs text-slate-400">
+          <ShiftClock />
           <span title={t('time')}>⏱ <Timer from={hd.startedAt} /></span>
           <span title={t('commandsCount')}>⌨ {hd.commands.length + hd.checked.length}</span>
         </div>
@@ -197,6 +198,8 @@ function ActiveTicket() {
         </p>
         <p className="mt-2.5 text-sm leading-relaxed text-slate-300">{lt(ticket.body)}</p>
       </article>
+
+      <Conversation />
 
       <Investigation />
 

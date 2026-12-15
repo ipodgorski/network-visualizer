@@ -11,6 +11,7 @@ import { HelpdeskPanel } from './components/helpdesk/HelpdeskPanel';
 import { Terminal } from './components/helpdesk/Terminal';
 import { ConsoleTabs } from './components/helpdesk/AducConsole';
 import { SummaryModal } from './components/helpdesk/SummaryModal';
+import { DaySummary, ShiftTicker, StatsModal } from './components/helpdesk/ShiftUi';
 import { useHelpdesk } from './state/helpdeskStore';
 import { useT } from './i18n/useT';
 import { useScenario } from './state/scenarioStore';
@@ -60,6 +61,9 @@ export default function App() {
         </div>
         <SidePanel />
         <SummaryModal />
+        <DaySummary />
+        <StatsModal />
+        <ShiftTicker />
         <AboutModal />
         <AdPanel />
       </main>
