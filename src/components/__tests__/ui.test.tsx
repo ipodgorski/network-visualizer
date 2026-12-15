@@ -7,7 +7,8 @@ import '../../test/domSetup';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import App from '../../App';
-import { useHelpdesk } from '../../state/helpdeskStore';
+import { ErrorBoundary } from '../layout/ErrorBoundary';
+import { getTicket, getVariant, useHelpdesk } from '../../state/helpdeskStore';
 import { useHistory } from '../../state/historyStore';
 import { useLevels } from '../../state/levels';
 import { useShift } from '../../state/shiftStore';
@@ -75,6 +76,34 @@ describe('UI – praca nad zgłoszeniem', () => {
     act(() => useHelpdesk.getState().verifyIdentity());
     type('Unlock-ADAccount pnowak');
     expect(useHelpdesk.getState().phase).toBe('verifying');
+  });
+
+  it('po rozwiązaniu zgłoszenia ze sprawdzeniami „Wróć do kolejki” wraca do listy (bez czarnego ekranu)', async () => {
+    openHelpDesk();
+    fireEvent.click(await screen.findByRole('button', { name: /^Nauka/ }));
+    // Zgłoszenie „przy biurku” ze sprawdzeniami (to one zostawały w stanie po powrocie do kolejki)
+    act(() => useShift.setState((s) => ({ queue: s.queue.map((x, i) => (i === 0 ? { ...x, ticketId: 'mouse-dead', variantId: 'battery', castTo: undefined } : x)) })));
+    const q = useShift.getState().queue[0];
+    act(() => {
+      useShift.getState().setCurrent(q.uid);
+      useHelpdesk.getState().openTicket(q.ticketId, q.variantId, 0, q.castTo);
+    });
+    await consoleReady();
+    act(() => {
+      const hd = useHelpdesk.getState();
+      const t = getTicket(hd.ticketId)!;
+      const v = getVariant(t, hd.variantId)!;
+      for (const c of (t.checks ?? []).slice(0, 2)) useHelpdesk.getState().check(c.id);
+      useHelpdesk.getState().verifyIdentity();
+      useHelpdesk.getState().applyFix(v.correctFix);
+      if (useHelpdesk.getState().phase === 'verifying') useHelpdesk.getState().finishVerification();
+      useHelpdesk.getState().closeCall(0);
+    });
+    expect(useHelpdesk.getState().checked.length).toBeGreaterThan(0);
+    fireEvent.click(await screen.findByRole('button', { name: /Wróć do kolejki/ }));
+    expect(useHelpdesk.getState().phase).toBe('inbox');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(await screen.findByRole('button', { name: /Zakończ dzień|Zakończ naukę/ })).toBeTruthy();
   });
 
   it('polecenie z objaśnieniem dopisuje wyjaśnienie po polsku', async () => {
@@ -171,5 +200,31 @@ describe('UI – mapa poza firmą', () => {
     fireEvent.click(document.querySelector('[data-outside-id="M365"]')!);
     expect(await screen.findByText('Microsoft 365 – chmura')).toBeTruthy();
     expect(screen.getByText('Test-NetConnection outlook.office365.com -Port 443')).toBeTruthy();
+  });
+});
+
+describe('UI – siatka bezpieczeństwa', () => {
+  it('błąd w widoku pokazuje komunikat z przyciskami zamiast czarnego ekranu, „Wróć do listy” przywraca widok', async () => {
+    let broken = true;
+    const Boom = () => {
+      if (broken) throw new Error('test');
+      return <p>działa</p>;
+    };
+    const orig = console.error;
+    console.error = () => {}; // React i tak wypisuje błąd – w teście go wyciszamy
+    try {
+      render(
+        <ErrorBoundary>
+          <Boom />
+        </ErrorBoundary>,
+      );
+      expect(screen.getByRole('alert')).toBeTruthy();
+      expect(screen.getByText('Ups, coś poszło nie tak')).toBeTruthy();
+      broken = false;
+      fireEvent.click(screen.getByRole('button', { name: 'Wróć do listy' }));
+      expect(await screen.findByText('działa')).toBeTruthy();
+    } finally {
+      console.error = orig;
+    }
   });
 });

@@ -33,7 +33,8 @@ export function SummaryModal() {
   const score = sb.total;
   const stars = score >= 85 ? 3 : score >= 60 ? 2 : 1;
   const fix = ticket?.fixes.find((f) => f.id === variant?.correctFix);
-  const steps = [...hd.commands, ...hd.checked.map((c) => '🔎 ' + lt(ticket!.checks?.find((k) => k.id === c)?.label)), ...hd.actionsDone.map((a) => '⚙ ' + lt(describeAction(a)))];
+  // Okno jest zawsze w drzewie – po powrocie do kolejki zgłoszenia już nie ma, a lista sprawdzeń jeszcze tak
+  const steps = ticket ? [...hd.commands, ...hd.checked.map((c) => '🔎 ' + lt(ticket.checks?.find((k) => k.id === c)?.label)), ...hd.actionsDone.map((a) => '⚙ ' + lt(describeAction(a)))] : [];
 
   return (
     <AnimatePresence>

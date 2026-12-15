@@ -542,7 +542,8 @@ export const useHelpdesk = create<HelpdeskState>((set, get) => {
   },
   backToInbox: () => {
     useScenario.getState().close();
-    set({ phase: 'inbox', ticketId: null, sessionFaults: [] });
+    // Kroki zamkniętego zgłoszenia nie mogą „wisieć” w stanie, gdy żadne zgłoszenie nie jest otwarte
+    set({ phase: 'inbox', ticketId: null, sessionFaults: [], commands: [], checked: [], actionsDone: [], lastMessage: null });
   },
   run: (line) => {
     const s = get();
