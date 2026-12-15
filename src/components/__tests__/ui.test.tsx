@@ -4,7 +4,7 @@
  * Mapa i animacje działają na atrapach geometrii SVG (src/test/domSetup.ts).
  */
 import '../../test/domSetup';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import App from '../../App';
 import { ErrorBoundary } from '../layout/ErrorBoundary';
@@ -14,6 +14,9 @@ import { useLevels } from '../../state/levels';
 import { useShift } from '../../state/shiftStore';
 import { useUi } from '../../state/uiStore';
 import { useTutorial } from '../helpdesk/Tutorial';
+
+// Panele Help Desku ładują się leniwie; na wolniejszej maszynie (CI) pierwszy import trwa ponad sekundę
+configure({ asyncUtilTimeout: 5000 });
 
 beforeEach(() => {
   localStorage.clear();
