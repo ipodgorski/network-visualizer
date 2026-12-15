@@ -443,3 +443,6 @@ export interface Ticket {
   /** Powiązane artykuły z bazy wiedzy. */
   kb?: string[];
 }
+
+/** Aplikacje na symulowanym pulpicie Windows. */
+export type DesktopApp = 'explorer' | 'taskmgr' | 'settings' | 'printers' | 'mail' | 'recycle' | 'teams' | 'onedrive' | 'events';

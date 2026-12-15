@@ -11,6 +11,7 @@ import { useShift } from '../../state/shiftStore';
 import { getDevice } from '../../engine/network';
 import { topology } from '../../data/topology';
 import { CheckCircle2, Dices, Lock, Unlock } from 'lucide-react';
+import { catalogTxt } from '../../i18n/ui/catalog';
 import { UNLOCK_AT, isUnlocked, levelOf, solvedAt, unlockedLevel, useLevels } from '../../state/levels';
 
 export { fmtTime } from './ui';
@@ -40,28 +41,9 @@ function Inbox() {
   );
 }
 
-const LEVEL_TXT = {
-  pl: {
-    level: 'Poziom',
-    names: { 1: 'podstawy', 2: 'średni', 3: 'trudny' } as Record<number, string>,
-    locked: 'zablokowany',
-    progress: (n: number, lvl: number) => `Rozwiąż ${UNLOCK_AT} różnych zgłoszeń z poziomu ${lvl}, żeby odblokować kolejny: ${n}/${UNLOCK_AT}`,
-    all: 'Wszystkie poziomy',
-    allHint: 'Pokaż i losuj także zablokowane zgłoszenia',
-  },
-  en: {
-    level: 'Level',
-    names: { 1: 'basics', 2: 'medium', 3: 'hard' } as Record<number, string>,
-    locked: 'locked',
-    progress: (n: number, lvl: number) => `Solve ${UNLOCK_AT} different level ${lvl} tickets to unlock the next one: ${n}/${UNLOCK_AT}`,
-    all: 'All levels',
-    allHint: 'Show and draw locked tickets too',
-  },
-};
-
 function Catalog() {
   const { t, lt, lang } = useT();
-  const x = LEVEL_TXT[lang];
+  const x = catalogTxt[lang];
   const { openTicket, openRandom, best, solved, filter, setFilter } = useHelpdesk();
   const { unlockAll, setUnlockAll } = useLevels();
   const unlocked = unlockedLevel(solved);
@@ -121,7 +103,7 @@ function Catalog() {
             </div>
             {lvl < 3 && !unlockAll && lvl === unlocked && (
               <div className="rounded-lg bg-ink-850 px-2.5 py-1.5">
-                <div className="text-[10.5px] text-slate-400">{x.progress(done, lvl)}</div>
+                <div className="text-[10.5px] text-slate-400">{x.progress(done, lvl, UNLOCK_AT)}</div>
                 <div className="mt-1 h-1 overflow-hidden rounded-full bg-ink-700">
                   <div className="h-full rounded-full bg-emerald-400 transition-all" style={{ width: `${Math.min(100, (done / UNLOCK_AT) * 100)}%` }} />
                 </div>

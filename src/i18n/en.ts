@@ -124,4 +124,5 @@ export const en: Record<DictKey, string> = {
   protocol: 'Protocol',
   broadcast: 'to everyone (broadcast)',
   scenarioDone: 'Scenario finished',
+  loading: 'Loading tools…',
 };

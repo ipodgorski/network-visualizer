@@ -4,7 +4,7 @@
  * Mapa i animacje działają na atrapach geometrii SVG (src/test/domSetup.ts).
  */
 import '../../test/domSetup';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import App from '../../App';
 import { useHelpdesk } from '../../state/helpdeskStore';
@@ -29,6 +29,9 @@ const openHelpDesk = () => {
   render(<App />);
   fireEvent.click(screen.getByRole('button', { name: /Help Desk/ }));
 };
+
+/** Narzędzia Help Desku ładują się leniwie – czekamy, aż terminal będzie w drzewie. */
+const consoleReady = () => waitFor(() => expect(document.getElementById('term-input')).toBeTruthy());
 
 const type = (line: string) => {
   const input = document.getElementById('term-input') as HTMLInputElement;
@@ -60,6 +63,7 @@ describe('UI – praca nad zgłoszeniem', () => {
     openHelpDesk();
     act(() => useHelpdesk.getState().openTicket('account-locked', 'lockout', 0, 'pnowak'));
     expect(await screen.findByText('Konto zablokowane')).toBeTruthy();
+    await consoleReady();
 
     type('Unlock-ADAccount pnowak');
     expect(screen.getAllByText(/zanim coś zmienisz, zapisz diagnozę/).length).toBeGreaterThan(0);
@@ -76,6 +80,7 @@ describe('UI – praca nad zgłoszeniem', () => {
     openHelpDesk();
     act(() => useHelpdesk.getState().openTicket('account-locked', 'lockout', 0, 'pnowak'));
     await screen.findByText('Konto zablokowane');
+    await consoleReady();
     type('ipconfig');
     expect(screen.getAllByText(/^ℹ /).length).toBeGreaterThan(0);
   });
@@ -85,7 +90,7 @@ describe('UI – praca nad zgłoszeniem', () => {
     openHelpDesk();
     act(() => useHelpdesk.getState().openTicket('fs01-slow', 'raid', 0));
     await screen.findByText(/Dysk K: strasznie wolny/);
-    fireEvent.click(screen.getByRole('tab', { name: /Pulpit/ }));
+    fireEvent.click(await screen.findByRole('tab', { name: /Pulpit/ }));
     fireEvent.click(screen.getByRole('button', { name: /Podgląd zdarzeń/ }));
     fireEvent.change(screen.getByLabelText('Komputer'), { target: { value: 'FS01' } });
     const row = screen.getByText('RAID Controller').closest('tr')!;

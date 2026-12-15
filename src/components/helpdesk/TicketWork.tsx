@@ -11,74 +11,12 @@ import { NOTE_PARTS, noteParts, noteTemplate } from '../../engine/notes';
 import { useT } from '../../i18n/useT';
 import { diagText, getTicket, getVariant, useHelpdesk } from '../../state/helpdeskStore';
 import { useShift } from '../../state/shiftStore';
-import type { EscalationTarget, FixOption, FixVia } from '../../types';
+import type { EscalationTarget, FixOption } from '../../types';
 import { CATEGORY } from './categories';
 import { Conversation } from './Conversation';
 import { ShiftClock } from './ShiftUi';
 import { LEVEL, OptionButton, PRIORITY, Pill, Section, Timer } from './ui';
-
-const TXT = {
-  pl: {
-    back: 'Zgłoszenia',
-    onSite: 'Na miejscu',
-    look: 'Sprawdź',
-    doIt: 'Zrób',
-    desk: 'Przy biurku',
-    rack: 'W szafie / serwerowni',
-    remote: 'Zdalnie',
-    diagnosis: 'Diagnoza',
-    diagHint: 'Co jest przyczyną? Zapisz diagnozę, zanim cokolwiek zmienisz.',
-    save: 'Zapisz diagnozę',
-    saved: 'Zapisano',
-    change: 'Zmień (−5 pkt)',
-    fix: 'Naprawa',
-    fixHint: 'Napraw problem w narzędziach na dole: Terminal, Pulpit użytkownika, Konsola AD, Portal Microsoft 365. Niektóre sprawy wymagają decyzji albo przekazania dalej.',
-    decisions: 'Decyzje',
-    escalate: 'Eskaluj zgłoszenie',
-    escalateHint: 'Przekaż sprawę dalej, jeśli nie jest w zakresie I linii.',
-    easy: 'Pokaż gotowe opcje naprawy (łatwiej, −10 pkt)',
-    easyOn: 'Gotowe opcje naprawy',
-    apply: 'Zastosuj',
-    hint: 'Podpowiedź',
-    showHint: 'Pokaż podpowiedź (−10 pkt)',
-    last: 'Wynik ostatniej czynności',
-    kb: 'Powiązane artykuły w bazie wiedzy',
-    note: 'Notatka w zgłoszeniu',
-    noteHint: 'Opisz krótko: objaw, co sprawdziłeś, przyczynę i rozwiązanie. Notatka jest oceniana.',
-    template: 'Wstaw szablon',
-    via: { terminal: 'terminal', ssh: 'ssh', aduc: 'konsola AD', desktop: 'pulpit', portal: 'portal M365', desk: 'przy biurku', rack: 'w szafie', decision: 'decyzja' } as Record<FixVia, string>,
-  },
-  en: {
-    back: 'Tickets',
-    onSite: 'On site',
-    look: 'Check',
-    doIt: 'Do',
-    desk: 'At the desk',
-    rack: 'In the rack room',
-    remote: 'Remotely',
-    diagnosis: 'Diagnosis',
-    diagHint: 'What is the cause? Save your diagnosis before changing anything.',
-    save: 'Save diagnosis',
-    saved: 'Saved',
-    change: 'Change (−5 pts)',
-    fix: 'Fix',
-    fixHint: 'Fix the problem with the tools below: Terminal, User desktop, AD console, Microsoft 365 portal. Some cases need a decision or a hand-over.',
-    decisions: 'Decisions',
-    escalate: 'Escalate the ticket',
-    escalateHint: 'Hand it over if it is not a first-line job.',
-    easy: 'Show ready-made fix options (easier, −10 pts)',
-    easyOn: 'Ready-made fix options',
-    apply: 'Apply',
-    hint: 'Hint',
-    showHint: 'Show a hint (−10 pts)',
-    last: 'Result of the last action',
-    kb: 'Related knowledge base articles',
-    note: 'Ticket note',
-    noteHint: 'Briefly describe: symptom, what you checked, cause and solution. The note is scored.',
-    template: 'Insert template',
-    via: { terminal: 'terminal', ssh: 'ssh', aduc: 'AD console', desktop: 'desktop', portal: 'M365 portal', desk: 'at the desk', rack: 'in the rack', decision: 'decision' } as Record<FixVia, string>,
-  },
-};
+import { ticketTxt as TXT } from '../../i18n/ui/ticket';
 
 const isPhysical = (f: FixOption) => f.via === 'desk' || f.via === 'rack';
 const isDecision = (f: FixOption) => !f.actions?.length && !isPhysical(f) && f.id !== 'escalate';

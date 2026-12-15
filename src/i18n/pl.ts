@@ -125,6 +125,7 @@ export const pl = {
   protocol: 'Protokół',
   broadcast: 'do wszystkich (broadcast)',
   scenarioDone: 'Scenariusz zakończony',
+  loading: 'Ładowanie narzędzi…',
 } as const;
 
 export type DictKey = keyof typeof pl;

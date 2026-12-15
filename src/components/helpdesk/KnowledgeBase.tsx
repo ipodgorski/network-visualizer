@@ -7,11 +7,7 @@ import { useMemo, useState } from 'react';
 import { GLOSSARY, KB, kbById } from '../../data/kb';
 import { useT } from '../../i18n/useT';
 import { getTicket, useHelpdesk } from '../../state/helpdeskStore';
-
-const TXT = {
-  pl: { articles: 'Artykuły', glossary: 'Słowniczek', search: 'Szukaj w bazie wiedzy…', related: 'Powiązane ze zgłoszeniem', all: 'Wszystkie artykuły', cmds: 'Przydatne polecenia', none: 'Nic nie znaleziono.' },
-  en: { articles: 'Articles', glossary: 'Glossary', search: 'Search the knowledge base…', related: 'Related to the ticket', all: 'All articles', cmds: 'Useful commands', none: 'Nothing found.' },
-};
+import { kbTxt as TXT } from '../../i18n/ui/kb';
 
 export function KnowledgeBase() {
   const { lt, lang } = useT();

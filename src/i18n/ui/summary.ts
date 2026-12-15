@@ -1,0 +1,31 @@
+/** Teksty interfejsu: SummaryModal (PL/EN). */
+export const summaryTxt = {
+  pl: {
+    step1: '1. Uzupełnij notatkę w zgłoszeniu',
+    step2: '2. Zakończ rozmowę z użytkownikiem',
+    sat: 'Zadowolenie użytkownika',
+    queue: 'Wróć do kolejki',
+    late: 'Po terminie – użytkownik czekał za długo.',
+    ontime: 'W terminie.',
+    breakdown: 'Skąd ten wynik',
+    perfect: 'Bez potknięć – pełne 100 punktów.',
+    start: 'Start',
+    example: 'Przykładowa dobra notatka',
+    yours: 'Twoje kroki',
+    pts: 'pkt',
+  },
+  en: {
+    step1: '1. Complete the ticket note',
+    step2: '2. End the call with the user',
+    sat: 'User satisfaction',
+    queue: 'Back to the queue',
+    late: 'Overdue – the user waited too long.',
+    ontime: 'On time.',
+    breakdown: 'Where the score comes from',
+    perfect: 'No slips – a full 100 points.',
+    start: 'Start',
+    example: 'Example of a good note',
+    yours: 'Your steps',
+    pts: 'pts',
+  },
+};

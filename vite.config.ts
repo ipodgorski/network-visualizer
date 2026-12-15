@@ -6,6 +6,18 @@ import tailwindcss from '@tailwindcss/vite';
 export default defineConfig({
   base: process.env.GITHUB_PAGES ? '/network-visualizer/' : '/',
   plugins: [react(), tailwindcss()],
-  // Jedna paczka ~165 kB gzip to świadomy wybór (aplikacja statyczna, bez lazy-loadingu)
-  build: { chunkSizeWarningLimit: 700 },
+  build: {
+    rolldownOptions: {
+      output: {
+        // Biblioteki w osobnych plikach: rzadko się zmieniają, więc przeglądarka trzyma je w cache między wersjami
+        codeSplitting: {
+          groups: [
+            { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
+            { name: 'motion', test: /node_modules[\\/](framer-motion|motion-dom|motion-utils)[\\/]/ },
+            { name: 'icons', test: /node_modules[\\/]lucide-react[\\/]/ },
+          ],
+        },
+      },
+    },
+  },
 });
