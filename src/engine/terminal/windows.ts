@@ -3,7 +3,10 @@
  * w formacie zbliżonym do prawdziwego (po angielsku – tak wyglądają w większości firm).
  * UPROSZCZENIE: terminal działa w kontekście zgłaszającego, z doinstalowanym RSAT.
  */
-import { findUser, gposFor, userDn } from '../ad';
+import { BUILTIN_GROUPS, domainPolicy, findUser, gposFor, officePrinterInstalled, userDn } from '../ad';
+import { POLICY_FOLDERS, policyByKey } from '../../data/gpoCatalog';
+import { flagOf } from '../m365';
+import { offlineMode, serverJobs } from '../printQueue';
 import {
   DC_IP,
   canLocateDc,
@@ -31,6 +34,8 @@ const dots = (label: string) => {
   }
   return `   ${s} : `;
 };
+/** Część zasady: konfiguracja komputera czy użytkownika. */
+const scopeOf = (key: string) => POLICY_FOLDERS.find((f) => f.id === policyByKey(key)?.folder)?.scope;
 const winMac = (mac: string) => mac.toUpperCase().replace(/:/g, '-');
 
 /** Czy użytkownik ma aktywną sesję w domenie (zalogował się)? */
@@ -223,6 +228,23 @@ function whoami(args: string[], ctx: TermCtx): TermResult {
 }
 
 // ───────────────────────── gpresult ─────────────────────────
+/**
+ * Zasady obejmujące kontener: z ustawieniami dla tej części (komputer / użytkownik) są „Applied”,
+ * bez nich – odfiltrowane jako „Not Applied (Empty)”, jak w prawdziwym gpresult.
+ */
+function appliedSection(ctx: TermCtx, ou: string, scope: 'computer' | 'user'): Line[] {
+  const inScope = gposFor(ctx.ad, ou).map((n) => ctx.ad.gpos.find((g) => g.name === n)!);
+  const hasSettings = (g: (typeof inScope)[number]) => Object.keys(g.policies ?? {}).some((k) => scopeOf(k) === scope);
+  const applied = inScope.filter(hasSettings);
+  const empty = inScope.filter((g) => !hasSettings(g));
+  return [
+    L('    Applied Group Policy Objects'),
+    L('    -----------------------------'),
+    ...(applied.length ? applied.map((g) => L(`        ${g.name}`)) : [L('        N/A')]),
+    L(''),
+    ...(empty.length ? [L('    The following GPOs were not applied because they were filtered out'), L('    -------------------------------------------------------------------'), ...empty.flatMap((g) => [L(`        ${g.name}`), L('            Filtering:  Not Applied (Empty)')]), L('')] : []),
+  ];
+}
 function gpresult(args: string[], ctx: TermCtx): TermResult {
   if (!args.some((a) => a.toLowerCase() === '/r')) return { lines: [L('Usage: gpresult /r', 'err')] };
   const dev = getDevice(ctx.topo, ctx.host);
@@ -244,19 +266,13 @@ function gpresult(args: string[], ctx: TermCtx): TermResult {
     L('    Group Policy was applied from:      dc01.firma.local'),
     L('    Domain Name:                        FIRMA'),
     L(''),
-    L('    Applied Group Policy Objects'),
-    L('    -----------------------------'),
-    ...gposFor(ctx.ad, 'OU=Komputery').map((g) => L(`        ${g}`)),
-    L(''),
+    ...appliedSection(ctx, 'OU=Komputery', 'computer'),
     L('USER SETTINGS'),
     L('--------------'),
     L(`    ${userDn(u)}`),
     L('    Group Policy was applied from:      dc01.firma.local'),
     L(''),
-    L('    Applied Group Policy Objects'),
-    L('    -----------------------------'),
-    ...gposFor(ctx.ad, u.ou).map((g) => L(`        ${g}`)),
-    L(''),
+    ...appliedSection(ctx, u.ou, 'user'),
     L('    The user is a part of the following security groups'),
     L('    ---------------------------------------------------'),
     ...['Domain Users', 'Everyone', 'BUILTIN\\Users', 'Authenticated Users', ...u.groups.filter((g) => g !== 'Domain Users')].map((g) => L(`        ${g}`)),
@@ -264,9 +280,34 @@ function gpresult(args: string[], ctx: TermCtx): TermResult {
   return { lines: out };
 }
 
+// ───────────────────────── net accounts ─────────────────────────
+/** Zasady haseł i blokady kont domeny (net accounts /domain). */
+function netAccounts(ctx: TermCtx): TermResult {
+  const p = domainPolicy(ctx.ad);
+  const row = (k: string, v: string, tone?: Line['tone']) => L(`${k.padEnd(54)}${v}`, tone);
+  return {
+    lines: [
+      L(''),
+      L('The request will be processed at a domain controller for domain firma.local.'),
+      L(''),
+      row('Force user logoff how long after time expires?:', 'Never'),
+      row('Minimum password age (days):', '1'),
+      row('Maximum password age (days):', '90'),
+      row('Minimum password length:', String(p.minLength)),
+      row('Length of password history maintained:', '24'),
+      row('Lockout threshold:', p.lockoutThreshold ? String(p.lockoutThreshold) : 'Never', p.lockoutThreshold ? undefined : 'warn'),
+      row('Lockout duration (minutes):', String(p.lockoutMinutes || 30)),
+      row('Lockout observation window (minutes):', String(p.lockoutMinutes || 30)),
+      row('Computer role:', 'WORKSTATION'),
+      L('The command completed successfully.', 'ok'),
+    ],
+  };
+}
+
 // ───────────────────────── net use ─────────────────────────
 function netUse(args: string[], ctx: TermCtx): TermResult {
   if (args[0]?.toLowerCase() === 'user') return netUser(args.slice(1), ctx);
+  if (args[0]?.toLowerCase() === 'accounts') return netAccounts(ctx);
   if (args[0]?.toLowerCase() !== 'use') return { lines: [L('The syntax of this command is:'), L(''), L('NET USE [devicename] [\\\\computername\\sharename]', 'muted')] };
   const rest = args.slice(1);
   const u = findUser(ctx.ad, ctx.user);
@@ -364,10 +405,13 @@ function getGroupMember(args: string[], ctx: TermCtx): TermResult {
   const fail = needDc(ctx);
   if (fail) return fail;
   const g = args.find((a) => !a.startsWith('-'));
-  const grp = ctx.ad.groups.find((x) => x.name.toLowerCase() === g?.toLowerCase());
+  const builtin = Object.keys(BUILTIN_GROUPS).find((x) => x.toLowerCase() === g?.toLowerCase());
+  const grp = builtin ?? ctx.ad.groups.find((x) => x.name.toLowerCase() === g?.toLowerCase())?.name;
   if (!grp) return { lines: [L(`Get-ADGroupMember : Cannot find an object with identity: '${g ?? ''}'.`, 'err')] };
-  const members = ctx.ad.users.filter((u) => u.groups.includes(grp.name));
-  return { lines: [L(''), L('name                SamAccountName'), L('----                --------------'), ...members.map((m) => L(`${m.displayName.padEnd(20)}${m.sam}`)), L('')] };
+  // Wszyscy użytkownicy domeny są w Domain Users; w grupach wbudowanych jest też konto Administrator
+  const members = grp === 'Domain Users' ? ctx.ad.users : ctx.ad.users.filter((u) => u.groups.includes(grp));
+  const fixed = builtin ? BUILTIN_GROUPS[builtin].map((n) => L(`${n.padEnd(20)}${n}`)) : [];
+  return { lines: [L(''), L('name                SamAccountName'), L('----                --------------'), ...fixed, ...members.map((m) => L(`${m.displayName.padEnd(20)}${m.sam}`)), L('')] };
 }
 
 function searchAdAccount(args: string[], ctx: TermCtx): TermResult {
@@ -521,13 +565,17 @@ function getPrinter(_args: string[], ctx: TermCtx): TermResult {
   const online = reachIp(ctx.topo, ctx.host, ip).ok;
   const spoolerDown = getDevice(ctx.topo, ctx.host).services?.some((s) => s.name === 'Spooler' && !s.running);
   if (spoolerDown) return { lines: [L('Get-Printer : The spooler service is not reachable. Ensure the spooler service is running.', 'err')] };
+  // Drukarka Biura to połączenie z kolejką \\FS01\PRN-BIURO (dodaje ją GPO); bez GPO albo sterownika jej nie ma
+  const installed = officePrinterInstalled(ctx.ad, ctx.user) && !flagOf(ctx.faults ?? [], 'printerDriverMissing', ctx.host);
+  const status = !online || offlineMode(ctx.faults ?? [], ctx.host) ? 'Offline' : serverJobs(ctx.faults ?? []).some((j) => j.status === 'error') ? 'Error' : 'Normal';
+  // UPROSZCZENIE: kolumna PrinterStatus jest w domyślnym widoku (w PowerShell: Get-Printer | ft Name,PrinterStatus)
   return {
     lines: [
       L(''),
-      L('Name                     ComputerName Type  DriverName                 PortName      Shared PrinterStatus'),
-      L('----                     ------------ ----  ----------                 --------      ------ -------------'),
-      L(`Drukarka Biuro (PRN)                  Local HP Universal Printing PCL6 IP_${ip}  False  ${online ? 'Normal' : 'Offline'}`, online ? undefined : 'err'),
-      L('Microsoft Print to PDF                Local Microsoft Print To PDF     PORTPROMPT:   False  Normal'),
+      L('Name                   ComputerName Type       DriverName                 PortName     PrinterStatus'),
+      L('----                   ------------ ----       ----------                 --------     -------------'),
+      ...(installed ? [L(`\\\\FS01\\PRN-BIURO       FS01         Connection HP Universal Printing PCL6 IP_${ip} ${status}`, status === 'Normal' ? undefined : 'err')] : []),
+      L('Microsoft Print to PDF              Local      Microsoft Print To PDF     PORTPROMPT:  Normal'),
       L(''),
     ],
   };
@@ -549,7 +597,7 @@ export const windowsCommands: Command[] = [
   { names: ['whoami'], usage: 'whoami [/groups]', scope: 'windows', run: whoami },
   { names: ['hostname'], usage: 'hostname', scope: 'windows', run: (_a, ctx) => ({ lines: [L(getDevice(ctx.topo, ctx.host).hostname)] }) },
   { names: ['gpresult'], usage: 'gpresult /r', scope: 'windows', run: gpresult },
-  { names: ['net'], usage: 'net use [K: \\\\FS01\\Ksiegowosc] | net user <login> /domain', scope: 'windows', run: netUse },
+  { names: ['net'], usage: 'net use [K: \\\\FS01\\Ksiegowosc] | net user <login> /domain | net accounts', scope: 'windows', run: netUse },
   { names: ['klist'], usage: 'klist [purge]', scope: 'windows', run: klist },
   { names: ['get-aduser'], usage: 'Get-ADUser <login> -Properties *', scope: 'windows', run: getAdUser },
   { names: ['get-adprincipalgroupmembership'], usage: 'Get-ADPrincipalGroupMembership <login>', scope: 'windows', run: getGroupMembership },

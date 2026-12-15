@@ -16,7 +16,7 @@ import { ASK_TEST, CLOSINGS, GENERIC_QUESTIONS, GREETINGS, IT_WORKS, NUDGES, NUD
 import type { LocalizedText } from '../types';
 import { useHistory } from './historyStore';
 import { useShift } from './shiftStore';
-import { loadJson, pickWeighted, saveJson } from './ticketPick';
+import { loadJson, pickVariant, pickWeighted, saveJson } from './ticketPick';
 import { describeAction, isPartOfFix, matchFixes, sameAction } from '../engine/actions';
 import { applySideEffect, blocksReporter, isIntended, markIntended, userReaction } from '../engine/sideEffects';
 import { notePenalty, noteScore } from '../engine/notes';
@@ -624,7 +624,7 @@ export const useHelpdesk = create<HelpdeskState>((set, get) => {
     const t = castTicket(base, who);
     if (!t) return;
     // Losowanie wariantu – to samo zgłoszenie może mieć różne przyczyny
-    const v = t.variants.find((x) => x.id === variantId) ?? t.variants[Math.floor(Math.random() * t.variants.length)];
+    const v = t.variants.find((x) => x.id === variantId) ?? pickVariant(t);
     useScenario.getState().close();
     set({
       phase: 'diagnosing',

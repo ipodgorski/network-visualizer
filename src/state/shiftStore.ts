@@ -9,7 +9,7 @@ import { QUICK_CALLS } from '../data/quickCalls';
 import { tickets } from '../data/tickets';
 import type { LocalizedText, Ticket } from '../types';
 import { useHistory } from './historyStore';
-import { pickWeighted } from './ticketPick';
+import { pickVariant, pickWeighted } from './ticketPick';
 import { pickCast } from '../engine/cast';
 import { availableTickets } from './levels';
 
@@ -81,7 +81,7 @@ function draw(queue: ShiftTicket[], solved: Record<string, number>, at: number, 
   const pool = availableTickets(solved);
   const t = pickWeighted(pool.length ? pool : tickets, solved, busy);
   if (!t) return null;
-  const v = t.variants[Math.floor(Math.random() * t.variants.length)];
+  const v = pickVariant(t);
   return { uid: uidSeq++, ticketId: t.id, variantId: v.id, castTo: pickCast(t), arrived: at, deadline: mode === 'timed' ? at + SLA_MIN[t.priority] : null, status: 'new' };
 }
 

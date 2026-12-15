@@ -5,6 +5,7 @@
  * UPROSZCZENIE: nie ma pytań o hasło ani potwierdzeń (-Confirm); hasła tymczasowe są generowane.
  */
 import { findUser } from '../ad';
+import { offlineMode, queueFor, serverJobs, SHARED_QUEUE } from '../printQueue';
 import { topology as baseTopology } from '../../data/topology';
 import { getDevice, primaryIface } from '../network';
 import type { Command, Line, TermCtx, TermResult } from './types';
@@ -31,7 +32,7 @@ function positional(args: string[], valued: string[] = []): string | undefined {
   return undefined;
 }
 
-const VALUED = ['guid', 'identity', 'members', 'member', 'computername', 'path', 'targetpath', 'name', 'samaccountname', 'newpassword', 'credential', 'interfacealias', 'serveraddresses', 'ipaddress', 'prefixlength', 'defaultgateway', 'dhcp', 'accountname', 'accessright', 'target', 'lockoutthreshold', 'changepasswordatlogon', 'passwordneverexpires', 'givenname', 'surname', 'userprincipalname', 'accountpassword', 'enabled', 'domainname', 'logname', 'newest', 'port'];
+const VALUED = ['guid', 'identity', 'members', 'member', 'computername', 'path', 'targetpath', 'name', 'samaccountname', 'newpassword', 'credential', 'interfacealias', 'serveraddresses', 'ipaddress', 'prefixlength', 'defaultgateway', 'dhcp', 'accountname', 'accessright', 'target', 'lockoutthreshold', 'changepasswordatlogon', 'passwordneverexpires', 'givenname', 'surname', 'userprincipalname', 'accountpassword', 'enabled', 'domainname', 'logname', 'newest', 'port', 'printername', 'id', 'minpasswordlength', 'complexityenabled', 'reporttype'];
 
 // ───────────────────────── zasady grupy (moduł GroupPolicy) ─────────────────────────
 const DOMAIN_DN = 'DC=firma,DC=local';
@@ -170,6 +171,43 @@ const setAdUser: Command['run'] = (args, ctx) => {
   if (param(args, 'passwordneverexpires')?.toLowerCase() === '$true') return { lines: [], effects: { action: `ad.neverexpires:${u.sam}` } };
   if (param(args, 'changepasswordatlogon')?.toLowerCase() === '$true') return { lines: [], effects: { action: `ad.mustchange:${u.sam}` } };
   return { lines: [] };
+};
+
+/**
+ * Zasady haseł domeny. Zmienia to samo co edycja Default Domain Policy w GPMC, więc akcja to 'gpo.set'.
+ * UPROSZCZENIE: w prawdziwej domenie polecenie zapisuje ustawienia w obiekcie domeny, a GPO na kontrolerach
+ * i tak by je nadpisało – tu oba sposoby zmieniają jedno miejsce.
+ */
+const setPasswordPolicy: Command['run'] = (args, ctx) => {
+  const down = adDown(ctx);
+  if (down) return down;
+  const DDP = 'Default Domain Policy';
+  const num = (name: string) => {
+    const v = param(args, name);
+    return v !== undefined && /^\d+$/.test(v) ? Number(v) : v === undefined ? undefined : NaN;
+  };
+  const threshold = num('lockoutthreshold');
+  const minLen = num('minpasswordlength');
+  const complexity = param(args, 'complexityenabled')?.toLowerCase();
+  if ([threshold, minLen].some((n) => n !== undefined && Number.isNaN(n))) return { lines: [L('Set-ADDefaultDomainPasswordPolicy : Cannot convert value to type "System.Int32". Use a whole number, e.g. -LockoutThreshold 5.', 'err')] };
+  if (threshold !== undefined) return { lines: [], effects: { action: `gpo.set:${DDP}:lockoutThreshold:enabled:${threshold}` } };
+  if (minLen !== undefined) return { lines: [], effects: { action: `gpo.set:${DDP}:minPwdLength:enabled:${minLen}` } };
+  if (complexity === '$true' || complexity === '$false') return { lines: [], effects: { action: `gpo.set:${DDP}:pwdComplexity:${complexity === '$true' ? 'enabled' : 'disabled'}` } };
+  return { lines: [L('Set-ADDefaultDomainPasswordPolicy : Specify what to change, e.g. -LockoutThreshold 5, -MinPasswordLength 12 or -ComplexityEnabled $true.', 'err')] };
+};
+
+/** Usuwa zadanie z kolejki wydruku (na serwerze FS01 albo lokalnie, gdy drukarka jest w trybie offline). */
+const removePrintJob: Command['run'] = (args, ctx) => {
+  const printer = param(args, 'printername') ?? '';
+  const server = param(args, 'computername');
+  const id = Number(param(args, 'id'));
+  if (!/prn-biuro/i.test(printer)) return { lines: [L(`Remove-PrintJob : The specified printer was not found. (${printer})`, 'err')] };
+  if (!Number.isInteger(id) || id < 1) return { lines: [L("Remove-PrintJob : Missing an argument for parameter 'ID'. Check the job number with Get-PrintJob.", 'err')] };
+  const onServer = !!server && /^fs01/i.test(server);
+  const faults = ctx.faults ?? [];
+  const jobs = onServer ? serverJobs(faults) : queueFor(faults, ctx.host, ctx.user).jobs;
+  if (!jobs.some((j) => j.id === id)) return { lines: [L(`Remove-PrintJob : The specified job ${id} was not found in the print queue.`, 'err')] };
+  return { lines: [], effects: { action: `prn.cancel:${onServer || !offlineMode(faults, ctx.host) ? SHARED_QUEUE : ctx.host}:${id}` } };
 };
 
 const ALL_GROUPS = (ctx: TermCtx) => [...ctx.ad.groups.map((g) => g.name), 'Domain Admins', 'Domain Users', 'Enterprise Admins'];
@@ -370,7 +408,8 @@ export const adminCommands: Command[] = [
     },
   },
   { names: ['grant-smbshareaccess'], usage: 'Grant-SmbShareAccess -Name <udział> -AccountName <konto>', scope: 'windows', run: (args) => ({ lines: [], effects: { action: `share.everyone:${param(args, 'name') ?? ''}` } }) },
-  { names: ['set-addefaultdomainpasswordpolicy'], usage: 'Set-ADDefaultDomainPasswordPolicy -LockoutThreshold <n>', scope: 'windows', run: () => ({ lines: [], effects: { action: 'ad.nolockout' } }) },
+  { names: ['set-addefaultdomainpasswordpolicy'], usage: 'Set-ADDefaultDomainPasswordPolicy -Identity firma.local -LockoutThreshold <n>', scope: 'windows', run: setPasswordPolicy },
+  { names: ['remove-printjob'], usage: 'Remove-PrintJob -PrinterName PRN-BIURO -ComputerName FS01 -ID <nr>', scope: 'windows', run: removePrintJob },
   { names: ['new-gplink'], usage: 'New-GPLink -Name <GPO> -Target "OU=…"', scope: 'windows', run: gpLink('link') },
   { names: ['remove-gplink'], usage: 'Remove-GPLink -Name <GPO> -Target "OU=…"', scope: 'windows', run: gpLink('unlink') },
   { names: ['get-gpinheritance'], usage: 'Get-GPInheritance -Target "OU=…,DC=firma,DC=local"', scope: 'windows', run: gpInheritance },

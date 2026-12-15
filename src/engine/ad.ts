@@ -56,3 +56,35 @@ export function userDn(u: AdUser): string {
 export function gposFor(ad: ActiveDirectory, ou: string): string[] {
   return ad.gpos.filter((g) => g.linkedTo.includes('DC=firma,DC=local') || g.linkedTo.includes(ou)).map((g) => g.name);
 }
+
+/** Czy któraś z GPO obejmujących kontener ma włączone ustawienie (np. 'usbDeny', 'printerBiuro'). */
+export function policyApplies(ad: ActiveDirectory, ou: string, key: string): boolean {
+  return ad.gpos.some((g) => (g.linkedTo.includes('DC=firma,DC=local') || g.linkedTo.includes(ou)) && g.policies?.[key]?.state === 'enabled');
+}
+
+/** Zasady haseł i blokady kont domeny – z Default Domain Policy (razem ze zmianami zrobionymi w sesji). */
+export interface DomainPolicy {
+  minLength: number;
+  complexity: boolean;
+  /** 0 = konto nigdy się nie blokuje. */
+  lockoutThreshold: number;
+  lockoutMinutes: number;
+}
+export function domainPolicy(ad: ActiveDirectory): DomainPolicy {
+  const p = ad.gpos.find((g) => g.name === 'Default Domain Policy')?.policies ?? {};
+  const num = (k: string) => (p[k]?.state === 'enabled' ? Number(p[k]?.value ?? 0) || 0 : 0);
+  return { minLength: num('minPwdLength'), complexity: p.pwdComplexity?.state === 'enabled', lockoutThreshold: num('lockoutThreshold'), lockoutMinutes: num('lockoutDuration') };
+}
+
+/**
+ * Drukarka Biura dodawana przez GPO (preferencja z filtrem na grupę GG_Biuro).
+ * UPROSZCZENIE: w pozostałych działach drukarka jest dodana ręcznie, więc zawsze ją widać.
+ */
+export function officePrinterInstalled(ad: ActiveDirectory, user: string): boolean {
+  const u = findUser(ad, user);
+  if (!u || u.ou !== 'OU=Biuro') return true;
+  return u.groups.includes('GG_Biuro') && policyApplies(ad, u.ou, 'printerBiuro');
+}
+
+/** Wbudowane grupy domeny (nie ma ich w ad.groups) i ich stali członkowie. */
+export const BUILTIN_GROUPS: Record<string, string[]> = { 'Domain Admins': ['Administrator'], 'Enterprise Admins': ['Administrator'], 'Domain Users': [] };

@@ -3,7 +3,9 @@
  * Dzięki temu pulpit, terminal i mapa zawsze pokazują to samo: odłączony kabel, wygasłe hasło, pełny dysk…
  * UPROSZCZENIE: zmiany na pulpicie (IP, DNS, usługi…) są akcjami sprawdzanymi przez tryb Help Desk – stan zmienia się dopiero, gdy naprawią zgłoszenie.
  */
-import { findUser, gposFor } from './ad';
+import { findUser, gposFor, officePrinterInstalled, policyApplies } from './ad';
+import { flagOf } from './m365';
+import { queueFor, type PrintJob } from './printQueue';
 import { canLocateDc, hostL2, reachIp, resolve, shareAccess } from './diagnostics';
 import { prefixToMask } from './ip';
 import { getDevice, primaryIface } from './network';
@@ -33,6 +35,8 @@ export interface DeskOverride {
   camera?: 'ok' | 'shutter' | 'privacy' | 'virtual';
   onedrive?: 'ok' | 'signedout' | 'longpath';
   updatePendingReboot?: boolean;
+  /** W komputerze jest pendrive (blokadę nośników liczymy z GPO). */
+  usb?: boolean;
 }
 
 /** Awarie typu 'flag' dotyczące komputera → dodatki pulpitu (kamera, OneDrive, aktualizacje, praca z domu). */
@@ -71,7 +75,15 @@ export interface DesktopState {
   };
   drives: { letter: string; label: string; unc?: string; freeGb: number; sizeGb: number; available: boolean }[];
   services: { name: string; display: string; running: boolean }[];
-  printer: { status: 'ready' | 'offline' | 'jam' | 'spooler' };
+  printer: {
+    status: 'ready' | 'offline' | 'jam' | 'spooler';
+    /** Drukarka Biura jest dodana na tym komputerze (GPO + sterownik). */
+    installed: boolean;
+    /** Kolejka widziana z komputera (lokalna w trybie offline albo wspólna na FS01). */
+    queue: { queue: string; offline: boolean; jobs: PrintJob[] };
+  };
+  /** Pendrive: brak, otwiera się, albo blokuje go zasada GPO_Blokada_USB. */
+  usb: 'none' | 'open' | 'blocked';
   display: 'extend' | 'duplicate';
   folders: [string, number][];
   mails: Mail[];
@@ -103,7 +115,7 @@ const LOCAL_SERVICES: [string, string][] = [
   ['W32Time', 'Czas systemu Windows / Windows Time'],
 ];
 
-export function desktopState(topo: Topology, ad: ActiveDirectory, host: DeviceId, user: string, ov: DeskOverride = {}): DesktopState {
+export function desktopState(topo: Topology, ad: ActiveDirectory, host: DeviceId, user: string, ov: DeskOverride = {}, faults: Fault[] = []): DesktopState {
   const dev = getDevice(topo, host);
   const u = findUser(ad, user);
   const nic = primaryIface(dev);
@@ -145,7 +157,10 @@ export function desktopState(topo: Topology, ad: ActiveDirectory, host: DeviceId
   const prn = getDevice(topo, 'PRN-BIURO');
   const prnIp = primaryIface(prn).ip?.address ?? '10.10.20.250';
   const prnOnline = connected && reachIp(topo, host, prnIp).ok;
-  const printer: DesktopState['printer'] = { status: spoolerDown ? 'spooler' : !prnOnline ? 'offline' : ov.printer === 'jam' ? 'jam' : 'ready' };
+  const installed = officePrinterInstalled(ad, user) && !flagOf(faults, 'printerDriverMissing', host);
+  const printer: DesktopState['printer'] = { status: spoolerDown ? 'spooler' : !prnOnline ? 'offline' : ov.printer === 'jam' ? 'jam' : 'ready', installed, queue: queueFor(faults, host, user) };
+  // Blokada nośników to ustawienie komputera: działa z GPO podpiętej do OU=Komputery (albo do domeny)
+  const usb: DesktopState['usb'] = !ov.usb ? 'none' : policyApplies(ad, 'OU=Komputery', 'usbDeny') ? 'blocked' : 'open';
 
   const popups = [...(ov.popups ?? [])];
   if (free < 2) popups.push(T('Za mało miejsca na dysku. Brakuje miejsca na dysku Windows (C:).', 'Low disk space. You are running out of disk space on Windows (C:).'));
@@ -177,6 +192,7 @@ export function desktopState(topo: Topology, ad: ActiveDirectory, host: DeviceId
     drives,
     services,
     printer,
+    usb,
     display: ov.display ?? 'extend',
     folders: ov.folders ?? [
       ['Dokumenty', 4.2],

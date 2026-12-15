@@ -55,6 +55,11 @@ export function describeAction(action: string): LocalizedText {
     case 'ad.copy': return T(`Skopiowano konto ${p[0]} jako ${p[1]}`, `Copied account ${p[0]} as ${p[1]}`);
     case 'ad.nolockout': return T('Wyłączono blokadę kont w polityce domeny', 'Disabled account lockout in domain policy');
     case 'svc.start': return T(`Uruchomiono usługę ${p[1]} na ${p[0]}`, `Started service ${p[1]} on ${p[0]}`);
+    case 'svc.stop': return T(`Zatrzymano usługę ${p[1]} na ${p[0]}`, `Stopped service ${p[1]} on ${p[0]}`);
+    case 'prn.cancel': return T(`Usunięto zadanie nr ${p[1]} z kolejki ${p[0]}`, `Deleted job ${p[1]} from queue ${p[0]}`);
+    case 'prn.purge': return T(`Usunięto wszystkie zadania z kolejki ${a}`, `Cancelled all jobs in queue ${a}`);
+    case 'prn.online': return T(`${a}: drukarka z powrotem w trybie online`, `${a}: printer back online`);
+    case 'prn.offline': return T(`${a}: drukarka przełączona w tryb offline`, `${a}: printer set to Use Printer Offline`);
     case 'net.dhcp': return T(`${a}: adres IP z DHCP`, `${a}: IP address from DHCP`);
     case 'net.static': return T(`${p[0]}: ręczny adres ${p[1]}`, `${p[0]}: static address ${p[1]}`);
     case 'net.dnsauto': return T(`${a}: DNS automatycznie`, `${a}: DNS automatic`);

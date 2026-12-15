@@ -118,6 +118,28 @@ export function applySideEffect(action: string, faults: Fault[]): EffectResult {
       if (same) return { faults: rest, reverted: removed };
       return { faults: [...rest, { type: 'gpoSet', gpo: base.name, key, state: state as 'enabled' | 'disabled' | 'notConfigured', ...(value !== undefined ? { value } : {}) }], reverted: false };
     }
+    case 'svc.stop': {
+      const [device, service] = p as [DeviceId, string];
+      const { rest } = without((f) => f.type === 'serviceStopped' && f.device === device && f.service === service);
+      return { faults: [...rest, { type: 'serviceStopped', device, service }], reverted: false };
+    }
+    case 'svc.start': {
+      const { rest, removed } = without((f) => f.type === 'serviceStopped' && f.device === p[0] && f.service === p[1]);
+      return { faults: rest, reverted: removed };
+    }
+    case 'prn.cancel': {
+      const target = `${p[0]}:${p[1]}`;
+      const { rest } = without((f) => f.type === 'flag' && f.key === 'printJobCancelled' && f.target === target);
+      return { faults: [...rest, { type: 'flag', key: 'printJobCancelled', target }], reverted: false };
+    }
+    case 'prn.offline': {
+      const { rest } = without((f) => f.type === 'flag' && f.key === 'printerOfflineMode' && f.target === p[0]);
+      return { faults: [...rest, { type: 'flag', key: 'printerOfflineMode', target: p[0] }], reverted: false };
+    }
+    case 'prn.online': {
+      const { rest, removed } = without((f) => f.type === 'flag' && f.key === 'printerOfflineMode' && f.target === p[0]);
+      return { faults: rest, reverted: removed };
+    }
     default:
       return { faults, reverted: false };
   }
@@ -129,6 +151,9 @@ function deviceOnPort(device: DeviceId, iface: string): DeviceId | undefined {
   if (!l) return undefined;
   return l.a.device === device ? l.b.device : l.a.device;
 }
+
+/** Usługi stacji, bez których użytkownik od razu zauważy problem (druk, dyski sieciowe, logowanie). */
+const USER_SERVICES = ['Spooler', 'Dnscache', 'LanmanWorkstation', 'Netlogon'];
 
 /** Czy zmiana w sesji psuje coś zgłaszającemu (wtedy przy próbie dalej nie działa). */
 export function blocksReporter(f: Fault, reporter: { user: string; device: DeviceId }): boolean {
@@ -145,6 +170,10 @@ export function blocksReporter(f: Fault, reporter: { user: string; device: Devic
       return f.device === reporter.device;
     case 'wrongAccessVlan':
       return deviceOnPort(f.device, f.iface) === reporter.device;
+    case 'serviceStopped':
+      return f.device === reporter.device && USER_SERVICES.includes(f.service);
+    case 'flag':
+      return f.key === 'printerOfflineMode' && f.target === reporter.device;
     default:
       return false;
   }
@@ -167,6 +196,12 @@ export function userReaction(f: Fault): LocalizedText | null {
       return t('Teraz w ogóle nie mam sieci – nic się nie otwiera!', 'Now I have no network at all – nothing opens!');
     case 'setDns':
       return t('Dalej nie działa, a teraz nie otwierają się nawet strony firmowe.', 'Still broken, and now even company pages do not open.');
+    case 'serviceStopped':
+      return f.service === 'Spooler'
+        ? t('Teraz w ogóle nie mogę drukować – pisze, że usługa bufora wydruku nie działa!', 'Now I cannot print at all – it says the print spooler service is not running!')
+        : t('Dalej nie działa, a do tego nie otwierają mi się dyski sieciowe!', 'Still broken, and now my network drives do not open either!');
+    case 'flag':
+      return f.key === 'printerOfflineMode' ? t('Teraz wydruki w ogóle nie wychodzą z komputera – stoją w kolejce!', 'Now prints do not leave my PC at all – they sit in the queue!') : null;
     default:
       return null;
   }
@@ -203,6 +238,12 @@ export function describeChange(f: Fault): LocalizedText {
       const v = f.value !== undefined ? ` (${f.value})` : '';
       return t(`${f.gpo}: „${name.pl}” → ${st.pl}${v} – zmiana dla całej firmy przy jednym zgłoszeniu`, `${f.gpo}: "${name.en}" → ${st.en}${v} – a company-wide change for one ticket`);
     }
+    case 'serviceStopped':
+      return t(`${f.device}: zatrzymana usługa ${f.service} – uruchom ją z powrotem`, `${f.device}: service ${f.service} stopped – start it again`);
+    case 'flag':
+      if (f.key === 'printJobCancelled') return t(`usunięto zadanie ${f.target} z kolejki wydruku – jego właściciel musi drukować jeszcze raz`, `deleted print job ${f.target} – its owner has to print again`);
+      if (f.key === 'printerOfflineMode') return t(`${f.target}: drukarka zostawiona w trybie offline`, `${f.target}: printer left in offline mode`);
+      return t(f.key, f.key);
     default:
       return t(f.type, f.type);
   }

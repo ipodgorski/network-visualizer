@@ -39,7 +39,7 @@ const MARKS: [string, PlanKind][] = [
 ];
 
 /** Polecenia, które tylko coś pokazują (bezpieczne do sprawdzania). */
-const READ_ONLY = /^(ipconfig|nslookup|ping|get-|search-|ssh|show|whoami|gpresult|tracert|arp|klist|nltest|dsregcmd|tasklist|test-netconnection|w32tm \/query|net use$|net user|test-computersecurechannel$)/i;
+const READ_ONLY = /^(ipconfig|nslookup|ping|get-|search-|ssh|show|whoami|gpresult|tracert|arp|klist|nltest|dsregcmd|tasklist|test-netconnection|w32tm \/query|net use$|net user|net accounts|test-computersecurechannel$)/i;
 const COMMAND = /^(ipconfig|nslookup|ping|get-|search-|set-|enable-|disable-|start-|restart-|stop-|new-|move-|unlock-|add-|remove-|ssh|show|whoami|gpresult|tracert|arp|klist|nltest|dsregcmd|tasklist|taskkill|test-|w32tm|net |gpupdate|netsh)/i;
 
 /** Cel polecenia prostym językiem (bez zdradzania samego polecenia). */
@@ -68,6 +68,18 @@ const GOALS: [RegExp, (m: RegExpMatchArray) => LocalizedText][] = [
   [/^enable-adaccount (\S+)/i, (m) => t(`Włącz konto ${m[1]}`, `Enable the ${m[1]} account`)],
   [/^test-computersecurechannel -repair/i, () => t('Napraw relację zaufania komputera z domeną', 'Repair the computer trust with the domain')],
   [/^test-computersecurechannel/i, () => t('Sprawdź relację zaufania komputera z domeną', 'Check the computer trust with the domain')],
+  [/^get-adgroupmember "?domain admins"?/i, () => t('Sprawdź, kto ma uprawnienia administratora domeny', 'Check who has domain admin rights')],
+  [/^remove-adgroupmember "?([^"]+?)"? -members/i, (m) => t(`Odbierz zbędne uprawnienie: usuń konto z grupy ${m[1]}`, `Remove the unneeded right: take the account out of ${m[1]}`)],
+  [/^add-adgroupmember (\S+)/i, (m) => t(`Dodaj konto do grupy ${m[1]}`, `Add the account to group ${m[1]}`)],
+  [/^get-gpinheritance -target "?ou=([^,"]+)/i, (m) => t(`Sprawdź, które zasady GPO są podpięte do OU ${m[1]}`, `Check which GPOs are linked to OU ${m[1]}`)],
+  [/^new-gplink -name (\S+)/i, (m) => t(`Podepnij zasadę ${m[1]} tam, gdzie ma działać`, `Link policy ${m[1]} where it should apply`)],
+  [/^get-gporeport/i, () => t('Sprawdź, co dokładnie ustawia ta zasada GPO', 'Check what exactly this GPO sets')],
+  [/^get-addefaultdomainpasswordpolicy/i, () => t('Sprawdź zasady haseł i blokady kont w domenie', 'Check the domain password and lockout policy')],
+  [/^set-addefaultdomainpasswordpolicy/i, () => t('Przywróć firmowy próg blokady kont', 'Restore the company lockout threshold')],
+  [/^net accounts/i, () => t('Sprawdź zasady haseł i blokady kont', 'Check the password and lockout policy')],
+  [/^get-printjob/i, () => t('Sprawdź zadania w kolejce wydruku', 'Check the jobs in the print queue')],
+  [/^remove-printjob/i, () => t('Usuń zadanie, które blokuje kolejkę', 'Delete the job that blocks the queue')],
+  [/^gpmc: (.+)/i, (m) => t(`W konsoli zasad grupy (GPMC): ${m[1]}`, `In Group Policy Management (GPMC): ${m[1]}`)],
   [/^get-adgroupmember (\S+)/i, (m) => t(`Sprawdź członków grupy ${m[1]}`, `Check the members of ${m[1]}`)],
   [/^new-aduser/i, () => t('Utwórz konto we właściwej OU i dodaj je do grupy działu', 'Create the account in the right OU and add it to the department group')],
   [/^gpresult/i, () => t('Sprawdź, które zasady GPO działają na komputerze', 'Check which GPOs apply to the PC')],

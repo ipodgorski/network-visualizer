@@ -74,7 +74,8 @@ export const TICKET_META: Record<string, TicketMeta> = {
       unlock: { actions: one('ad.unlock:pnowak'), via: 'aduc', needsIdentity: true },
       reset: { actions: one('ad.reset:pnowak'), via: 'aduc' },
       wait: decision,
-      'disable-policy': { actions: one('ad.nolockout'), via: 'terminal' },
+      // Wyłączenie blokady: dawne polecenie albo próg 0 / „Wyłączone” w Default Domain Policy (PowerShell lub GPMC)
+      'disable-policy': { actions: [['ad.nolockout'], ['gpo.set:Default Domain Policy:lockoutThreshold:enabled:0'], ['gpo.set:Default Domain Policy:lockoutThreshold:disabled'], ['gpo.set:Default Domain Policy:lockoutThreshold:notConfigured']], via: 'terminal' },
     },
     wrongCauses: [t('Hasło wygasło i trzeba je zmienić.', 'The password expired and must be changed.'), t('Konto zostało wyłączone przez kadry.', 'HR disabled the account.')],
   },

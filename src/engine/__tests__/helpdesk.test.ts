@@ -3,6 +3,7 @@ import { activeDirectory } from '../../data/activeDirectory';
 import { tickets } from '../../data/tickets';
 import { topology } from '../../data/topology';
 import { pickWeighted, terminalOf, ticketWeight } from '../../state/helpdeskStore';
+import { pickVariant, workWeight } from '../../state/ticketPick';
 import { deriveAd } from '../ad';
 import { deriveTopology } from '../network';
 import { execute, type TermCtx } from '../terminal';
@@ -71,6 +72,21 @@ describe('losowanie zgłoszeń', () => {
     }
     expect(counts[list[2].id]).toBeUndefined();
     expect(counts[list[1].id]).toBeGreaterThan(counts[list[0].id] * 5);
+  });
+  it('zgłoszenia kończące się samą decyzją trafiają się rzadziej niż praca w narzędziach', () => {
+    const decisionOnly = tickets.find((t) => t.id === 'teams-outage')!;
+    const tool = tickets.find((t) => t.id === 'audit-admins')!;
+    expect(workWeight(decisionOnly)).toBeCloseTo(0.35);
+    expect(workWeight(tool)).toBe(1);
+    let hits = 0;
+    for (let i = 0; i < 1000; i++) if (pickWeighted([decisionOnly, tool], {}, null, i / 1000)!.id === tool.id) hits++;
+    expect(hits).toBeGreaterThan(700);
+    // W zgłoszeniu mieszanym wariant z pracą w narzędziach wypada częściej
+    const mixed = tickets.find((t) => t.id === 'vpn-home')!;
+    const toolVariant = mixed.variants.find((v) => mixed.fixes.find((f) => f.id === v.correctFix)?.actions?.length)!;
+    let tv = 0;
+    for (let i = 0; i < 1000; i++) if (pickVariant(mixed, i / 1000).id === toolVariant.id) tv++;
+    expect(tv).toBeGreaterThan(500);
   });
 });
 

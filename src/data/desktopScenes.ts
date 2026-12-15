@@ -10,6 +10,8 @@ const T = (pl: string, en: string): LocalizedText => ({ pl, en });
 export const DESK_SCENES: Record<string, (variantId: string) => DeskOverride> = {
   'logon-dns': () => ({ logon: T('Obecnie nie ma serwerów logowania dostępnych do obsłużenia żądania logowania.', 'There are currently no logon servers available to service the logon request.') }),
   'second-monitor': () => ({ display: 'duplicate' }),
+  // Kierownik IT włożył firmowy pendrive testowy
+  'usb-block': () => ({ usb: true }),
   'monitor-black': () => ({ localScreenDark: true }),
   'printer-not-printing': (v) => (v === 'paper-jam' ? { printer: 'jam' } : {}),
   'disk-full': () => ({

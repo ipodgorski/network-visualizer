@@ -524,7 +524,7 @@ export function WindowsDesktop() {
     const topo = deriveTopology(topology, faults);
     const ad = deriveAd(activeDirectory, faults);
     const ov = { ...DESK_SCENES[ticket.id]?.(variantId ?? ''), ...flagOverrides(faults, ticket.reporter.device) };
-    return desktopState(topo, ad, ticket.reporter.device, ticket.reporter.user, ov);
+    return desktopState(topo, ad, ticket.reporter.device, ticket.reporter.user, ov, faults);
   }, [ticket, variantId, faults]);
   // Zegar na pasku zadań (w trybie nauki – prawdziwa godzina)
   const [now, setNow] = useState(() => new Date());
