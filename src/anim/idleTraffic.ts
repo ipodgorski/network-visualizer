@@ -32,7 +32,8 @@ const FLOWS: FlowTemplate[] = [
   { protocol: 'ICMP', to: 'PRN-BIURO', port: 0, transport: 'ICMP', weight: 0.5 },
 ];
 
-const CLIENTS: DeviceId[] = ['PC-BIURO-01', 'PC-BIURO-02', 'PC-KSIEG-01', 'GOSC-LAPTOP'];
+/** Klienci ruchu tła: wszystkie komputery i laptopy na mapie (każdy dział, także IT i Sprzedaż, oraz gość z Wi-Fi). */
+export const idleClients = (topo: Topology): DeviceId[] => topo.devices.filter((d) => d.kind === 'pc' || d.kind === 'laptop').map((d) => d.id);
 
 function pick<T extends { weight: number }>(items: T[]): T {
   const total = items.reduce((s, i) => s + i.weight, 0);
@@ -46,7 +47,7 @@ const ephemeral = () => 49152 + Math.floor(Math.random() * 16383);
 export function startIdleTraffic(animator: PacketAnimator, getTopo: () => Topology, intervalMs = 520, getExcluded: () => string[] = () => []): () => void {
   const spawnOne = () => {
     const topo = getTopo();
-    const pool = CLIENTS.filter((c) => !getExcluded().includes(c));
+    const pool = idleClients(topo).filter((c) => !getExcluded().includes(c));
     if (pool.length === 0) return;
     const clientId = pool[Math.floor(Math.random() * pool.length)];
     const client = getDevice(topo, clientId);

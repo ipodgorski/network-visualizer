@@ -53,7 +53,8 @@ export function NetworkMap() {
     return new Set(r.filter((h) => h.services.some((s) => !s.ok)).map((h) => h.device));
   }, [faults, topo]);
   // Więcej użytkowników = gęstszy ruch w tle
-  const idleInterval = Math.max(140, Math.round(5200 / (levels.users + 1) + 90));
+  // Ruch tła rozkłada się na wszystkie komputery (5 sieci), więc pakiety startują częściej niż przy kilku klientach
+  const idleInterval = Math.max(100, Math.round(2600 / (levels.users + 1) + 50));
   const reduced = useReducedMotion();
 
   const { scenarioId, stepIndex, stepDone, playing, frozen, speed, runToken, markStepDone, advance } = useScenario();
