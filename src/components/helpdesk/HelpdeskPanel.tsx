@@ -10,6 +10,8 @@ import { ShiftQueue, StartDay, catalogLabel } from './ShiftUi';
 import { useShift } from '../../state/shiftStore';
 import { getDevice } from '../../engine/network';
 import { topology } from '../../data/topology';
+import { CheckCircle2, Dices, Lock, Unlock } from 'lucide-react';
+import { UNLOCK_AT, isUnlocked, levelOf, solvedAt, unlockedLevel, useLevels } from '../../state/levels';
 
 export { fmtTime } from './ui';
 import { PRIORITY, fmtTime } from './ui';
@@ -38,11 +40,34 @@ function Inbox() {
   );
 }
 
+const LEVEL_TXT = {
+  pl: {
+    level: 'Poziom',
+    names: { 1: 'podstawy', 2: 'średni', 3: 'trudny' } as Record<number, string>,
+    locked: 'zablokowany',
+    progress: (n: number, lvl: number) => `Rozwiąż ${UNLOCK_AT} różnych zgłoszeń z poziomu ${lvl}, żeby odblokować kolejny: ${n}/${UNLOCK_AT}`,
+    all: 'Wszystkie poziomy',
+    allHint: 'Pokaż i losuj także zablokowane zgłoszenia',
+  },
+  en: {
+    level: 'Level',
+    names: { 1: 'basics', 2: 'medium', 3: 'hard' } as Record<number, string>,
+    locked: 'locked',
+    progress: (n: number, lvl: number) => `Solve ${UNLOCK_AT} different level ${lvl} tickets to unlock the next one: ${n}/${UNLOCK_AT}`,
+    all: 'All levels',
+    allHint: 'Show and draw locked tickets too',
+  },
+};
+
 function Catalog() {
   const { t, lt, lang } = useT();
+  const x = LEVEL_TXT[lang];
   const { openTicket, openRandom, best, solved, filter, setFilter } = useHelpdesk();
+  const { unlockAll, setUnlockAll } = useLevels();
+  const unlocked = unlockedLevel(solved);
   const list = tickets.filter((tk) => filter === 'all' || tk.category === filter);
-  const total = list.reduce((sum, tk) => sum + ticketWeight(solved[tk.id] ?? 0), 0);
+  const drawable = list.filter((tk) => isUnlocked(tk, solved, unlockAll));
+  const total = drawable.reduce((sum, tk) => sum + ticketWeight(solved[tk.id] ?? 0), 0);
   const solvedCount = tickets.filter((tk) => solved[tk.id]).length;
   return (
     <div className="space-y-4 p-4">
@@ -56,7 +81,7 @@ function Catalog() {
         <p className="mt-0.5 text-xs leading-relaxed text-slate-400">{t('inboxHint')}</p>
       </div>
       <button onClick={openRandom} className="flex w-full items-center justify-center gap-2 rounded-xl bg-accent py-2.5 text-sm font-semibold text-ink-950 shadow-lg shadow-sky-500/20 transition-transform hover:scale-[1.01]">
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6"><rect x="2" y="2" width="12" height="12" rx="2.5" /><circle cx="5.5" cy="5.5" r="1" fill="currentColor" /><circle cx="10.5" cy="10.5" r="1" fill="currentColor" /><circle cx="8" cy="8" r="1" fill="currentColor" /></svg>
+        <Dices size={16} />
         {t('randomTicket')}
       </button>
       <p className="-mt-2 text-center text-[11px] text-slate-500">{t('randomHint')}</p>
@@ -72,37 +97,79 @@ function Catalog() {
           </button>
         ))}
       </div>
-      <ul className="space-y-2">
-        {list.map((tk) => {
-          const b = best[tk.id];
-          const n = solved[tk.id] ?? 0;
-          const chance = Math.round((ticketWeight(n) / total) * 100);
-          return (
-            <li key={tk.id}>
-              <button onClick={() => openTicket(tk.id)} className="group w-full rounded-xl border border-ink-600 bg-ink-850 p-3 text-left transition-colors hover:border-accent/60 hover:bg-ink-800">
-                <div className="flex items-center justify-between gap-2">
-                  <span className={`rounded-md border px-1.5 py-px text-[10px] ${CATEGORY[tk.category].cls}`}>{CATEGORY[tk.category][lang]}</span>
-                  <span className={`rounded-md border px-1.5 py-px text-[10px] ${PRIORITY[tk.priority].cls}`}>{PRIORITY[tk.priority][lang]}</span>
+      <label className="flex cursor-pointer items-center gap-2 text-[11px] text-slate-400" title={x.allHint}>
+        <input type="checkbox" checked={unlockAll} onChange={(e) => setUnlockAll(e.target.checked)} className="accent-sky-400" />
+        <Unlock size={12} /> {x.all}
+      </label>
+      {[1, 2, 3].map((lvl) => {
+        const items = list.filter((tk) => levelOf(tk) === lvl);
+        if (!items.length) return null;
+        const open = unlockAll || lvl <= unlocked;
+        const done = solvedAt(solved, lvl);
+        return (
+          <section key={lvl} className="space-y-2">
+            <div className="flex items-center gap-2 border-b border-ink-700 pb-1">
+              <span className={`flex h-5 w-5 items-center justify-center rounded-md text-[11px] font-bold ${open ? 'bg-sky-400/15 text-sky-200' : 'bg-ink-800 text-slate-500'}`}>{lvl}</span>
+              <h3 className={`text-xs font-semibold ${open ? 'text-slate-200' : 'text-slate-500'}`}>
+                {x.level} {lvl} · {x.names[lvl]}
+              </h3>
+              {!open && (
+                <span className="ml-auto flex items-center gap-1 text-[10.5px] text-slate-500">
+                  <Lock size={11} /> {x.locked}
+                </span>
+              )}
+            </div>
+            {lvl < 3 && !unlockAll && lvl === unlocked && (
+              <div className="rounded-lg bg-ink-850 px-2.5 py-1.5">
+                <div className="text-[10.5px] text-slate-400">{x.progress(done, lvl)}</div>
+                <div className="mt-1 h-1 overflow-hidden rounded-full bg-ink-700">
+                  <div className="h-full rounded-full bg-emerald-400 transition-all" style={{ width: `${Math.min(100, (done / UNLOCK_AT) * 100)}%` }} />
                 </div>
-                <div className="mt-1.5 text-sm font-medium text-white group-hover:text-sky-200">{lt(tk.subject)}</div>
-                <div className="mt-0.5 flex justify-between text-xs text-slate-500">
-                  <span>
-                    {tk.reporter.user} · {getDevice(topology, tk.reporter.device).hostname}
-                  </span>
-                  <span className="font-mono text-[10.5px]" title={t('chanceTitle')}>
-                    🎲 {chance}%
-                  </span>
-                </div>
-                {b && (
-                  <div className="mt-1.5 text-[11px] text-emerald-400">
-                    ✓ {t('solved')} {n}× · {t('bestScore')} {b.score} pkt · {fmtTime(b.timeMs)}
-                  </div>
-                )}
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+              </div>
+            )}
+            <ul className="space-y-2">
+              {items.map((tk) => {
+                const b = best[tk.id];
+                const n = solved[tk.id] ?? 0;
+                const chance = open && total ? Math.round((ticketWeight(n) / total) * 100) : 0;
+                return (
+                  <li key={tk.id}>
+                    <button
+                      onClick={() => open && openTicket(tk.id)}
+                      disabled={!open}
+                      className="group w-full rounded-xl border border-ink-600 bg-ink-850 p-3 text-left transition-colors enabled:hover:border-accent/60 enabled:hover:bg-ink-800 disabled:cursor-not-allowed disabled:opacity-45"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className={`rounded-md border px-1.5 py-px text-[10px] ${CATEGORY[tk.category].cls}`}>{CATEGORY[tk.category][lang]}</span>
+                        <span className={`rounded-md border px-1.5 py-px text-[10px] ${PRIORITY[tk.priority].cls}`}>{PRIORITY[tk.priority][lang]}</span>
+                      </div>
+                      <div className="mt-1.5 flex items-center gap-1.5 text-sm font-medium text-white group-enabled:group-hover:text-sky-200">
+                        {!open && <Lock size={12} className="shrink-0 text-slate-500" />}
+                        {lt(tk.subject)}
+                      </div>
+                      <div className="mt-0.5 flex justify-between text-xs text-slate-500">
+                        <span>
+                          {tk.reporter.user} · {getDevice(topology, tk.reporter.device).hostname}
+                        </span>
+                        {open && (
+                          <span className="flex items-center gap-1 font-mono text-[10.5px]" title={t('chanceTitle')}>
+                            <Dices size={11} /> {chance}%
+                          </span>
+                        )}
+                      </div>
+                      {b && (
+                        <div className="mt-1.5 flex items-center gap-1 text-[11px] text-emerald-400">
+                          <CheckCircle2 size={12} /> {t('solved')} {n}× · {t('bestScore')} {b.score} pkt · {fmtTime(b.timeMs)}
+                        </div>
+                      )}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        );
+      })}
     </div>
   );
 }

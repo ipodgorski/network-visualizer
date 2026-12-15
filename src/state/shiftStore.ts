@@ -11,6 +11,7 @@ import type { LocalizedText, Ticket } from '../types';
 import { useHistory } from './historyStore';
 import { pickWeighted } from './ticketPick';
 import { pickCast } from '../engine/cast';
+import { availableTickets } from './levels';
 
 export type ShiftMode = 'learn' | 'timed';
 
@@ -77,7 +78,8 @@ const rand = (a: number, b: number) => a + Math.random() * (b - a);
 
 function draw(queue: ShiftTicket[], solved: Record<string, number>, at: number, mode: ShiftMode): ShiftTicket | null {
   const busy = queue.filter((q) => q.status !== 'done').map((q) => q.ticketId);
-  const t = pickWeighted(tickets, solved, busy);
+  const pool = availableTickets(solved);
+  const t = pickWeighted(pool.length ? pool : tickets, solved, busy);
   if (!t) return null;
   const v = t.variants[Math.floor(Math.random() * t.variants.length)];
   return { uid: uidSeq++, ticketId: t.id, variantId: v.id, castTo: pickCast(t), arrived: at, deadline: mode === 'timed' ? at + SLA_MIN[t.priority] : null, status: 'new' };

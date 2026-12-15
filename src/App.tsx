@@ -12,6 +12,7 @@ import { Terminal } from './components/helpdesk/Terminal';
 import { ConsoleTabs } from './components/helpdesk/AducConsole';
 import { SummaryModal } from './components/helpdesk/SummaryModal';
 import { DaySummary, InterruptCall, ShiftTicker, StatsModal } from './components/helpdesk/ShiftUi';
+import { TutorialCoach } from './components/helpdesk/Tutorial';
 import { useHelpdesk } from './state/helpdeskStore';
 import { useT } from './i18n/useT';
 import { useScenario } from './state/scenarioStore';
@@ -65,6 +66,7 @@ export default function App() {
         <StatsModal />
         <ShiftTicker />
         <InterruptCall />
+        <TutorialCoach />
         <AboutModal />
         <AdPanel />
       </main>

@@ -2,6 +2,7 @@
  * Symulowany terminal (PowerShell / Cisco IOS po ssh).
  * Historia poleceń (↑↓), uzupełnianie Tab, szybkie podpowiedzi do kliknięcia (wygodne na telefonie).
  */
+import { Info } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { activeDirectory } from '../../data/activeDirectory';
 import { topology } from '../../data/topology';
@@ -20,7 +21,7 @@ const TONE: Record<NonNullable<Line['tone']>, string> = {
 };
 
 export function Terminal() {
-  const { t } = useT();
+  const { t, lang } = useT();
   const hd = useHelpdesk();
   const ticket = getTicket(hd.ticketId)!;
   const [input, setInput] = useState('');
@@ -72,7 +73,15 @@ export function Terminal() {
         <span className="truncate font-mono text-[11px] text-slate-400">
           {hd.session.ssh ? `ssh admin@${hd.session.ssh}` : `${terminalOf(ticket).device} — FIRMA\\${terminalOf(ticket).user}`}
         </span>
-        <span className="ml-auto font-mono text-[11px] text-slate-500">
+        <button
+          onClick={() => hd.setExplain(!hd.explain)}
+          aria-pressed={hd.explain}
+          title={lang === 'en' ? 'Plain-language explanation under each new command' : 'Objaśnienie prostymi słowami pod każdym nowym poleceniem'}
+          className={`ml-auto flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10.5px] ${hd.explain ? 'border-sky-400/50 text-sky-200' : 'border-ink-600 text-slate-500'}`}
+        >
+          <Info size={11} /> {lang === 'en' ? 'Explanations' : 'Objaśnienia'}
+        </button>
+        <span className="font-mono text-[11px] text-slate-500">
           {t('commandsCount')}: {hd.commands.length}
         </span>
       </header>

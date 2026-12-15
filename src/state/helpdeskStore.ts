@@ -19,6 +19,8 @@ import { loadJson, pickWeighted, saveJson } from './ticketPick';
 import { describeAction, isPartOfFix, matchFixes, sameAction } from '../engine/actions';
 import { notePenalty, noteScore } from '../engine/notes';
 import { castTicket, pickCast } from '../engine/cast';
+import { helpFor } from '../data/cmdHelp';
+import { availableTickets } from './levels';
 import { GENERIC_CAUSES } from '../data/ticketMeta';
 import { useUi } from './uiStore';
 
@@ -89,6 +91,11 @@ interface HelpdeskState {
   /** Notatka technika w zgłoszeniu. */
   note: string;
   setNote: (note: string) => void;
+  /** Objaśnienia poleceń po polsku pod wynikiem (tryb nauki). */
+  explain: boolean;
+  setExplain: (v: boolean) => void;
+  /** Polecenia już objaśnione w tym zgłoszeniu (żeby się nie powtarzać). */
+  explained: string[];
   /** Błędy bezpieczeństwa / procedury (np. reset bez weryfikacji tożsamości). */
   mistakes: string[];
   /** Pokazana lista gotowych napraw (łatwiejszy tryb, kosztuje punkty). */
@@ -327,6 +334,12 @@ export const useHelpdesk = create<HelpdeskState>((set, get) => {
   castTo: null,
   note: '',
   setNote: (note) => set({ note }),
+  explain: loadJson('helpdesk-explain', true),
+  setExplain: (explain) => {
+    saveJson('helpdesk-explain', explain);
+    set({ explain });
+  },
+  explained: [],
   mistakes: [],
   easyMode: false,
   lastMessage: null,
@@ -339,8 +352,9 @@ export const useHelpdesk = create<HelpdeskState>((set, get) => {
   setFilter: (filter) => set({ filter }),
   openRandom: () => {
     const s = get();
-    const list = tickets.filter((t) => s.filter === 'all' || t.category === s.filter);
-    const t = pickWeighted(list, s.solved, s.ticketId);
+    const byCat = (l: Ticket[]) => l.filter((t) => s.filter === 'all' || t.category === s.filter);
+    const open = byCat(availableTickets(s.solved));
+    const t = pickWeighted(open.length ? open : byCat(tickets), s.solved, s.ticketId);
     useShift.getState().setCurrent(null);
     if (t) get().openTicket(t.id);
   },
@@ -514,6 +528,7 @@ export const useHelpdesk = create<HelpdeskState>((set, get) => {
       identityVerified: false,
       identityFailed: false,
       note: '',
+      explained: [],
       mistakes: [],
       easyMode: false,
       lastMessage: null,
@@ -546,8 +561,13 @@ export const useHelpdesk = create<HelpdeskState>((set, get) => {
     if (e.map) session = { ...session, mapped: { ...session.mapped, [e.map.drive]: e.map.unc } };
     if (e.release) sessionFaults = [...sessionFaults, { type: 'noIp', device: t.reporter.device }];
     if (e.renewed) sessionFaults = sessionFaults.filter((f) => !(f.type === 'noIp' && f.device === t.reporter.device));
+    // Objaśnienie polecenia po polsku – raz na zgłoszenie dla danego polecenia
+    const help = s.explain && !/^(explain|wyjaśnij|wyjasnij|help|cls|clear)\b/i.test(line.trim()) ? helpFor(line) : undefined;
+    const helpKey = help ? help.pl : '';
+    const explainLines: Line[] = help && !s.explained.includes(helpKey) ? [{ text: `ℹ ${useUi.getState().lang === 'en' ? help.en : help.pl}`, tone: 'muted' }] : [];
     set({
-      term: e.clear ? [] : [...s.term, { prompt: p, input: line, lines: res.lines }],
+      explained: explainLines.length ? [...s.explained, helpKey] : s.explained,
+      term: e.clear ? [] : [...s.term, { prompt: p, input: line, lines: [...res.lines, ...explainLines] }],
       commands: line.trim() ? [...s.commands, line.trim()] : s.commands,
       session,
       sessionFaults,

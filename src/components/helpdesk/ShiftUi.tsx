@@ -3,11 +3,12 @@
  * powiadomienia o nowych zgłoszeniach, podsumowanie dnia oraz ekran „Moje postępy”.
  */
 import { AnimatePresence, motion } from 'framer-motion';
-import { PhoneIncoming, PhoneOff, Ticket as TicketIcon, PhoneCall, CheckCircle2, XCircle } from 'lucide-react';
+import { AlarmClock, AlertTriangle, BarChart3, CheckCircle2, Circle, Clock, GraduationCap, Hourglass, Mail, Pause, PhoneCall, PhoneIncoming, PhoneOff, Play, Star, Ticket as TicketIcon, XCircle, Headset } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { activeDirectory } from '../../data/activeDirectory';
 import { QUICK_CALLS } from '../../data/quickCalls';
 import { castTicket } from '../../engine/cast';
+import { useTutorial } from './Tutorial';
 import { tickets } from '../../data/tickets';
 import { useT } from '../../i18n/useT';
 import { useHelpdesk } from '../../state/helpdeskStore';
@@ -48,6 +49,7 @@ const TXT = {
     avgSat: 'Zadowolenie',
     close: 'Zamknij',
     unsolved: 'Nierozwiązane zgłoszenia przechodzą na jutro.',
+    tutorial: 'Samouczek: pierwsze zgłoszenie krok po kroku',
     calls: 'Telefony w trakcie pracy',
     ringing: 'Dzwoni drugi telefon',
     answer: 'Odbierz i pomóż od razu',
@@ -101,6 +103,7 @@ const TXT = {
     avgSat: 'Satisfaction',
     close: 'Close',
     unsolved: 'Unsolved tickets roll over to tomorrow.',
+    tutorial: 'Tutorial: a first ticket step by step',
     calls: 'Calls during work',
     ringing: 'A second phone is ringing',
     answer: 'Answer and help right away',
@@ -127,6 +130,13 @@ const TXT = {
 
 const PRIO_CLS = { high: 'text-red-300', medium: 'text-amber-300', low: 'text-slate-400' };
 const stars = (n: number) => '★'.repeat(Math.round(n)) + '☆'.repeat(5 - Math.round(n));
+const Stars = ({ n, size = 11 }: { n: number; size?: number }) => (
+  <span className="inline-flex items-center gap-px align-[-1px]">
+    {[1, 2, 3, 4, 5].map((i) => (
+      <Star key={i} size={size} className={i <= Math.round(n) ? 'fill-amber-300 text-amber-300' : 'text-ink-600'} />
+    ))}
+  </span>
+);
 
 /** Karta startu dnia (w skrzynce, gdy nie trwa dzień pracy). */
 export function StartDay() {
@@ -135,25 +145,35 @@ export function StartDay() {
   const start = useShift((s) => s.start);
   const solved = useHelpdesk((s) => s.solved);
   const openStats = useHistory((s) => s.setStatsOpen);
+  const startTutorial = useTutorial((s) => s.start);
   return (
     <div className="rounded-xl border border-accent/40 bg-sky-400/5 p-3">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold text-white">☎️ {x.dayTitle}</h2>
-        <button onClick={() => openStats(true)} className="text-[11px] text-sky-300 hover:text-sky-200">
-          📊 {x.stats}
+        <h2 className="flex items-center gap-1.5 text-sm font-semibold text-white">
+          <Headset size={15} className="text-sky-300" /> {x.dayTitle}
+        </h2>
+        <button onClick={() => openStats(true)} className="flex items-center gap-1 text-[11px] text-sky-300 hover:text-sky-200">
+          <BarChart3 size={12} /> {x.stats}
         </button>
       </div>
       <p className="mt-0.5 text-xs leading-relaxed text-slate-400">{x.dayHint}</p>
       <div className="mt-2.5 grid grid-cols-2 gap-2">
         <button onClick={() => start('learn', solved)} className="rounded-lg border border-emerald-400/50 bg-emerald-400/10 p-2 text-left hover:bg-emerald-400/20">
-          <div className="text-sm font-semibold text-emerald-200">🎓 {x.learn}</div>
+          <div className="flex items-center gap-1.5 text-sm font-semibold text-emerald-200">
+            <GraduationCap size={14} /> {x.learn}
+          </div>
           <div className="mt-0.5 text-[11px] leading-snug text-slate-300">{x.learnHint}</div>
         </button>
         <button onClick={() => start('timed', solved)} className="rounded-lg border border-amber-400/50 bg-amber-400/10 p-2 text-left hover:bg-amber-400/20">
-          <div className="text-sm font-semibold text-amber-200">⏰ {x.timed}</div>
+          <div className="flex items-center gap-1.5 text-sm font-semibold text-amber-200">
+            <AlarmClock size={14} /> {x.timed}
+          </div>
           <div className="mt-0.5 text-[11px] leading-snug text-slate-300">{x.timedHint}</div>
         </button>
       </div>
+      <button onClick={startTutorial} className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg border border-ink-600 py-1.5 text-xs text-slate-300 hover:border-emerald-400/50 hover:text-white">
+        <GraduationCap size={13} /> {x.tutorial}
+      </button>
     </div>
   );
 }
@@ -166,18 +186,25 @@ function Deadline({ q, now }: { q: ShiftTicket; now: number }) {
   const left = minutesLeft(q, now);
   if (left === null) return null;
   const cls = left < 0 ? 'text-red-400' : left < 20 ? 'text-amber-300' : 'text-slate-400';
-  return <span className={`whitespace-nowrap font-mono text-[10.5px] ${cls}`}>{left < 0 ? `⚠ ${x.late} ${Math.round(-left)} ${x.min}` : `⏳ ${x.left} ${Math.round(left)} ${x.min}`}</span>;
+  return (
+    <span className={`inline-flex items-center gap-1 whitespace-nowrap font-mono text-[10.5px] ${cls}`}>
+      {left < 0 ? <AlertTriangle size={11} /> : <Hourglass size={11} />}
+      {left < 0 ? `${x.late} ${Math.round(-left)} ${x.min}` : `${x.left} ${Math.round(left)} ${x.min}`}
+    </span>
+  );
 }
 
 /** Zegar dnia + SLA bieżącego zgłoszenia (nagłówek aktywnego zgłoszenia). */
 export function ShiftClock() {
   const { lang } = useT();
   const s = useShift();
-  if (s.mode !== 'timed') return s.mode === 'learn' ? <span title={TXT[lang].learnMode}>🎓</span> : null;
+  if (s.mode !== 'timed') return s.mode === 'learn' ? <GraduationCap size={13} aria-label={TXT[lang].learnMode} className="text-emerald-300" /> : null;
   const cur = s.queue.find((q) => q.uid === s.currentUid);
   return (
     <span className="flex items-center gap-2 whitespace-nowrap">
-      <span className={s.minutes >= DAY_LENGTH ? 'text-red-400' : 'text-slate-200'}>🕗 {fmtClock(s.minutes)}</span>
+      <span className={`inline-flex items-center gap-1 ${s.minutes >= DAY_LENGTH ? 'text-red-400' : 'text-slate-200'}`}>
+        <Clock size={12} /> {fmtClock(s.minutes)}
+      </span>
       {cur && <Deadline q={cur} now={s.minutes} />}
     </span>
   );
@@ -201,13 +228,17 @@ export function ShiftQueue() {
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2 rounded-xl border border-ink-600 bg-ink-850 px-3 py-2">
         <div>
-          <div className="text-sm font-semibold text-white">{s.mode === 'timed' ? `🕗 ${fmtClock(s.minutes)}` : `🎓 ${x.learn}`}</div>
+          <div className="flex items-center gap-1.5 text-sm font-semibold text-white">
+            {s.mode === 'timed' ? <Clock size={14} /> : <GraduationCap size={14} />} {s.mode === 'timed' ? fmtClock(s.minutes) : x.learn}
+          </div>
           <div className="text-[11px] text-slate-500">{s.mode === 'timed' ? `${x.timed} · 8:00–16:00` : x.learnMode}</div>
         </div>
         <div className="flex gap-1.5">
           {s.mode === 'timed' && (
             <button onClick={s.togglePause} className="rounded-lg border border-ink-600 px-2 py-1 text-xs text-slate-300 hover:text-white">
-              {s.paused ? `▶ ${x.resume}` : `⏸ ${x.pause}`}
+              <span className="flex items-center gap-1">
+                {s.paused ? <Play size={11} /> : <Pause size={11} />} {s.paused ? x.resume : x.pause}
+              </span>
             </button>
           )}
           <button onClick={s.endDay} className="rounded-lg border border-ink-600 px-2 py-1 text-xs text-slate-300 hover:text-white">
@@ -230,7 +261,7 @@ export function ShiftQueue() {
                 <button onClick={() => openQ(q)} className="group w-full rounded-xl border border-ink-600 bg-ink-850 p-3 text-left transition-colors hover:border-accent/60 hover:bg-ink-800">
                   <div className="flex items-center justify-between gap-2 text-[10.5px]">
                     <span className={`rounded-md border px-1.5 py-px ${CATEGORY[tk.category].cls}`}>{CATEGORY[tk.category][lang]}</span>
-                    <span className={PRIO_CLS[tk.priority]}>● {tk.priority === 'high' ? (lang === 'pl' ? 'wysoki' : 'high') : tk.priority === 'medium' ? (lang === 'pl' ? 'średni' : 'medium') : lang === 'pl' ? 'niski' : 'low'}</span>
+                    <span className={`flex items-center gap-1 ${PRIO_CLS[tk.priority]}`}><Circle size={7} className="fill-current" /> {tk.priority === 'high' ? (lang === 'pl' ? 'wysoki' : 'high') : tk.priority === 'medium' ? (lang === 'pl' ? 'średni' : 'medium') : lang === 'pl' ? 'niski' : 'low'}</span>
                   </div>
                   <div className="mt-1.5 text-sm font-medium text-white group-hover:text-sky-200">{lt(tk.subject)}</div>
                   <div className="mt-0.5 flex justify-between text-[11px] text-slate-500">
@@ -255,10 +286,12 @@ export function ShiftQueue() {
               const tk = tickets.find((t) => t.id === q.ticketId)!;
               return (
                 <li key={q.uid} className="flex items-center justify-between gap-2 rounded-lg border border-ink-700 px-2.5 py-1.5 text-[11px]">
-                  <span className="truncate text-slate-300">✓ {lt(tk.subject)}</span>
+                  <span className="flex min-w-0 items-center gap-1 truncate text-slate-300">
+                    <CheckCircle2 size={12} className="shrink-0 text-emerald-400" /> {lt(tk.subject)}
+                  </span>
                   <span className="shrink-0 font-mono text-slate-400">
-                    {q.score} pkt · <span className="text-amber-300">{'★'.repeat(q.satisfaction ?? 0)}</span>
-                    {q.slaMet === false && <span className="text-red-400"> ⚠</span>}
+                    {q.score} pkt · <Stars n={q.satisfaction ?? 0} size={10} />
+                    {q.slaMet === false && <AlertTriangle size={11} className="ml-1 inline text-red-400" />}
                   </span>
                 </li>
               );
@@ -309,7 +342,9 @@ export function ShiftTicker() {
           exit={{ opacity: 0, y: -12 }}
           className="fixed left-1/2 top-16 z-[70] -translate-x-1/2 rounded-xl border border-amber-400/50 bg-ink-900/95 px-4 py-2 text-sm text-amber-100 shadow-2xl backdrop-blur"
         >
-          📨 {lt(toast.text)} <span className="text-[11px] text-slate-500">({TXT[lang].newTicket})</span>
+          <span className="flex items-center gap-2">
+            <Mail size={14} /> {lt(toast.text)} <span className="text-[11px] text-slate-500">({TXT[lang].newTicket})</span>
+          </span>
         </motion.button>
       )}
     </AnimatePresence>
@@ -441,10 +476,17 @@ export function DaySummary() {
           return (
             <li key={q.uid} className="flex justify-between gap-2 text-xs">
               <span className={q.status === 'done' ? 'text-slate-200' : 'text-slate-500'}>
-                {q.status === 'done' ? '✓' : '○'} {lt(tk.subject)}
+                {q.status === 'done' ? <CheckCircle2 size={12} className="mr-1 inline text-emerald-400" /> : <Circle size={12} className="mr-1 inline" />} {lt(tk.subject)}
               </span>
               <span className="shrink-0 font-mono text-slate-400">
-                {q.status === 'done' ? `${q.score} pkt ${'★'.repeat(q.satisfaction ?? 0)}${q.slaMet === false ? ' ⚠' : ''}` : '—'}
+                {q.status === 'done' ? (
+                  <>
+                    {q.score} pkt <Stars n={q.satisfaction ?? 0} size={10} />
+                    {q.slaMet === false && <AlertTriangle size={11} className="ml-1 inline text-red-400" />}
+                  </>
+                ) : (
+                  '—'
+                )}
               </span>
             </li>
           );
@@ -471,7 +513,9 @@ export function StatsModal() {
   const maxCount = Math.max(1, ...st.categories.map((c) => c.count));
   return (
     <Modal open={h.statsOpen} onClose={() => h.setStatsOpen(false)} label={x.statsTitle}>
-      <h2 className="text-xl font-semibold text-white">📊 {x.statsTitle}</h2>
+      <h2 className="flex items-center gap-2 text-xl font-semibold text-white">
+        <BarChart3 size={20} className="text-sky-300" /> {x.statsTitle}
+      </h2>
       {st.total === 0 ? (
         <p className="mt-3 text-sm text-slate-400">{x.none}</p>
       ) : (

@@ -5,6 +5,7 @@
 import { getDevice } from '../network';
 import { adminCommands, param } from './admin';
 import { configLine, iosCommands, SSH_TARGETS } from './ios';
+import { helpFor } from '../../data/cmdHelp';
 import type { Command, Line, TermCtx, TermResult } from './types';
 import { windowsCommands } from './windows';
 
@@ -37,7 +38,7 @@ const winCmds = [...windowsCommands, ...adminCommands];
 export function completions(ctx: TermCtx): string[] {
   if (ctx.session.ssh && ctx.session.cfg) return ['interface ', 'switchport access vlan ', 'shutdown', 'no shutdown', 'ip helper-address 10.10.10.10', 'switchport trunk allowed vlan add ', 'exit', 'end'];
   if (ctx.session.ssh) return ['configure terminal', 'show interfaces status', 'show vlan brief', 'show running-config interface ', 'show logging', 'show ip interface brief', 'show interfaces trunk', 'show access-lists', 'exit'];
-  return ['Unlock-ADAccount ', 'Enable-ADAccount ', 'Set-ADAccountPassword ', 'Add-ADGroupMember ', 'Move-ADObject ', 'New-ADUser ', 'Start-Service ', 'Restart-Service ', 'Set-DnsClientServerAddress -ResetServerAddresses', 'Set-NetIPInterface -Dhcp Enabled', 'Restart-Computer', 'Test-ComputerSecureChannel -Repair', 'ipconfig', 'ipconfig /all', 'ipconfig /renew', 'ping ', 'nslookup ', 'tracert ', 'gpresult /r', 'whoami /groups', 'net use', 'klist', 'Get-ADUser ', 'Get-ADPrincipalGroupMembership ', 'Get-ADGroupMember ', 'Search-ADAccount -LockedOut', 'Search-ADAccount -AccountDisabled', 'Search-ADAccount -PasswordExpired', 'Get-ADComputer ', 'Test-ComputerSecureChannel', 'gpupdate /force', 'Get-Volume', 'Get-Printer', 'Get-Service Spooler', 'Get-Service -ComputerName DC01', 'ssh ', 'cls', 'help'];
+  return ['Unlock-ADAccount ', 'Enable-ADAccount ', 'Set-ADAccountPassword ', 'Add-ADGroupMember ', 'Move-ADObject ', 'New-ADUser ', 'Start-Service ', 'Restart-Service ', 'Set-DnsClientServerAddress -ResetServerAddresses', 'Set-NetIPInterface -Dhcp Enabled', 'Restart-Computer', 'Test-ComputerSecureChannel -Repair', 'ipconfig', 'ipconfig /all', 'ipconfig /renew', 'ping ', 'nslookup ', 'tracert ', 'gpresult /r', 'whoami /groups', 'net use', 'klist', 'Get-ADUser ', 'Get-ADPrincipalGroupMembership ', 'Get-ADGroupMember ', 'Search-ADAccount -LockedOut', 'Search-ADAccount -AccountDisabled', 'Search-ADAccount -PasswordExpired', 'Get-ADComputer ', 'Test-ComputerSecureChannel', 'gpupdate /force', 'Get-Volume', 'Get-Printer', 'Get-Service Spooler', 'Get-Service -ComputerName DC01', 'ssh ', 'cls', 'help', 'wyjaśnij '];
 }
 
 /** Potok „Get-ADUser x | Unlock-ADAccount” / „Get-Service spooler | Restart-Service” → polecenie z argumentem. */
@@ -61,6 +62,14 @@ export function execute(rawLine: string, ctx: TermCtx): TermResult {
 
   if (name === 'cls' || name === 'clear') return { lines: [], effects: { clear: true } };
 
+  // Objaśnienie polecenia po polsku: explain ipconfig / wyjaśnij Get-ADUser (działa też po ssh)
+  if (name === 'explain' || name === 'wyjaśnij' || name === 'wyjasnij') {
+    const what = args.slice(1).join(' ');
+    const h = what ? helpFor(what) : undefined;
+    if (!h) return { lines: [L(ctx.lang === 'en' ? 'Usage: explain <command>, e.g. explain ipconfig, explain show vlan brief' : 'Użycie: wyjaśnij <polecenie>, np. wyjaśnij ipconfig, wyjaśnij show vlan brief', 'muted')] };
+    return { lines: [L(`ℹ ${ctx.lang === 'en' ? h.en : h.pl}`, 'muted')] };
+  }
+
   if (ctx.session.ssh) {
     const cfg = configLine(args, ctx);
     if (cfg) return cfg;
@@ -81,6 +90,7 @@ export function execute(rawLine: string, ctx: TermCtx): TermResult {
         ...adminCommands.map((c) => L(`  ${c.usage}`)),
         L(`  ssh <SW-BIURO | SW-KSIEG | SW-IT | SW-SPRZED | SW-CORE | R1>   → ${ctx.lang === 'en' ? 'then' : 'potem'}: show …, configure terminal, exit`),
         L('  cls'),
+        L(ctx.lang === 'en' ? '  explain <command>   → what a command does, in plain words' : '  wyjaśnij <polecenie>   → co robi polecenie, prostymi słowami', 'muted'),
       ],
     };
   }
