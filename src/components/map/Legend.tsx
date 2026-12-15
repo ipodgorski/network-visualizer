@@ -52,6 +52,7 @@ export function Legend() {
                   <li className="flex items-center gap-2"><span className="h-[3px] w-6 rounded bg-slate-500" />1 Gb/s</li>
                   <li className="flex items-center gap-2"><span className="h-[7px] w-6 rounded bg-slate-500/30 ring-1 ring-slate-500/60" />trunk 802.1Q</li>
                   <li className="flex items-center gap-2"><span className="w-6 border-t-2 border-dashed border-slate-500" />Wi-Fi</li>
+                  <li className="flex items-center gap-2"><span className="w-6 border-t-2 border-dashed border-green-400" />{t('legendVpn')}</li>
                 </ul>
               </div>
             </div>

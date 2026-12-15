@@ -5,9 +5,9 @@ import { buildStepPackets } from '../packetBuilder';
 import { primaryIface, getDevice } from '../network';
 
 describe('ruch tła', () => {
-  it('obejmuje komputery ze wszystkich działów, także IT i Sprzedaży', () => {
+  it('obejmuje komputery ze wszystkich działów, także IT, Sprzedaży i obu sieci Wi-Fi', () => {
     const vlans = new Set(idleClients(topology).map((id) => getDevice(topology, id).vlan));
-    expect([...vlans].sort()).toEqual([20, 30, 40, 50, 60]);
+    expect([...vlans].sort()).toEqual([20, 30, 40, 50, 60, 70]);
   });
 
   it('pakiety z IT i Sprzedaży docierają do DC01, FS01 i internetu', () => {

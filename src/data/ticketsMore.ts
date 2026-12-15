@@ -369,7 +369,7 @@ export const moreTickets: Ticket[] = [
     ],
     checks: [
       { id: 'doc', where: 'remote', label: t('Sprawdź aktualne hasło Wi-Fi gości w dokumentacji IT', 'Check the current guest Wi-Fi password in IT docs'), result: t('Hasło zmieniane 1. dnia miesiąca. Grudniowe jest inne niż na karteczce.', 'Changed on the 1st of each month. December\'s differs from the note.') },
-      { id: 'ap', where: 'rack', label: t('Sprawdź punkt dostępowy AP-GOSC', 'Check access point AP-GOSC'), result: t('Dioda świeci na niebiesko, w panelu widać 3 połączonych gości. AP działa.', 'LED is blue, the panel shows 3 connected guests. The AP works.') },
+      { id: 'ap', where: 'rack', label: t('Sprawdź punkt dostępowy AP-01', 'Check access point AP-01'), result: t('Dioda świeci na niebiesko, w panelu sieci Firma-Goscie widać 3 połączonych gości. AP działa.', 'LED is blue, the Firma-Goscie network panel shows 3 connected guests. The AP works.') },
     ],
     hints: [
       t('Z laptopem gościa nie połączysz się zdalnie – to nie jest firmowy komputer. Porozmawiaj i sprawdź infrastrukturę.', 'You cannot remote into a guest laptop – it is not a company PC. Talk to people and check the infrastructure.'),

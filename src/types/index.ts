@@ -46,6 +46,11 @@ export interface Vlan {
   dhcpScope?: { from: string; to: string; dns: string[]; leaseHours: number };
   /** VLAN odizolowany ACL-em od reszty sieci (Goście). */
   isolated?: boolean;
+  /**
+   * Strefa na mapie poszerzona w jedną stronę – tam też stoi jej nazwa.
+   * Łącze z punktu dostępowego wchodzi wtedy z drugiej strony i nie przecina napisu.
+   */
+  zoneExtend?: { side: 'left' | 'right'; by: number };
 }
 
 export interface IpConfig {
@@ -104,8 +109,10 @@ export interface Device {
     y: number;
     layer: 0 | 1 | 2 | 3 | 4;
     zone?: VlanId;
+    /** Gdzie rysować etykiety `tags` (domyślnie pod podpisem). */
+    tagSide?: 'below' | 'left' | 'right';
     /** Pozycja w układzie pionowym (telefon w orientacji portretowej). */
-    portrait?: { x: number; y: number };
+    portrait?: { x: number; y: number; tagSide?: 'below' | 'left' | 'right' };
   };
   /** Klucze do fragmentów konfiguracji z data/configs.ts. */
   configRefs?: string[];
@@ -115,6 +122,10 @@ export interface Device {
   diskFreeGb?: number;
   /** Zepsuta relacja zaufania komputera z domeną (secure channel). */
   trustBroken?: boolean;
+  /** Nazwy sieci Wi-Fi (SSID) nadawanych przez punkt dostępowy. */
+  ssids?: string[];
+  /** Krótkie etykiety „co robi” pokazywane na mapie pod urządzeniem (np. NAT · Firewall · VPN). */
+  tags?: LocalizedText[];
 }
 
 export interface LinkEnd {

@@ -16,7 +16,7 @@ import { useTutorial } from '../helpdesk/Tutorial';
 
 beforeEach(() => {
   localStorage.clear();
-  useUi.setState({ lang: 'pl' });
+  useUi.setState({ lang: 'pl', welcomeOpen: false });
   useLevels.setState({ unlockAll: false });
   useShift.getState().close();
   useTutorial.getState().stop();
@@ -140,5 +140,36 @@ describe('UI – statystyki', () => {
     const file = new File(['{"a":1}'], 'x.json', { type: 'application/json' });
     fireEvent.change(await screen.findByLabelText(/Wczytaj z pliku/), { target: { files: [file] } });
     expect(await screen.findByText(/To nie jest plik postępów/)).toBeTruthy();
+  });
+});
+
+describe('UI – ekran powitalny', () => {
+  it('pokazuje dwie drogi; „Zacznij dzień” otwiera Help Desk i zapamiętuje, że ekran był widziany', async () => {
+    useUi.setState({ welcomeOpen: true });
+    render(<App />);
+    const dialog = screen.getByRole('dialog', { name: /Sieć małej firmy i dzień pracy na Help Desku/ });
+    expect(within(dialog).getByRole('button', { name: /Pokaż mapę/ })).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: /Zacznij dzień/ }));
+    expect(useHelpdesk.getState().active).toBe(true);
+    expect(useUi.getState().welcomeOpen).toBe(false);
+    expect(localStorage.getItem('welcome-seen')).toBe('1');
+    expect(await screen.findByText(/Poziom 1 · podstawy/)).toBeTruthy();
+  });
+
+  it('logo w górnym pasku otwiera ekran ponownie, „Pokaż mapę” go zamyka', async () => {
+    render(<App />);
+    expect(screen.queryByRole('dialog', { name: /Sieć małej firmy/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Ekran startowy' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Pokaż mapę/ }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: /Sieć małej firmy/ })).toBeNull());
+  });
+});
+
+describe('UI – mapa poza firmą', () => {
+  it('klik w chmurę Microsoft 365 otwiera panel z opisem i poleceniem do sprawdzenia', async () => {
+    render(<App />);
+    fireEvent.click(document.querySelector('[data-outside-id="M365"]')!);
+    expect(await screen.findByText('Microsoft 365 – chmura')).toBeTruthy();
+    expect(screen.getByText('Test-NetConnection outlook.office365.com -Port 443')).toBeTruthy();
   });
 });

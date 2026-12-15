@@ -1,8 +1,9 @@
 /** Stan interfejsu: język, zaznaczony element mapy, widoczność paneli. */
 import { create } from 'zustand';
 import type { DeviceId, Lang, LinkId, Packet } from '../types';
+import type { OutsideId } from '../data/outside';
 
-export type Selection = { type: 'device'; id: DeviceId } | { type: 'link'; id: LinkId } | null;
+export type Selection = { type: 'device'; id: DeviceId } | { type: 'link'; id: LinkId } | { type: 'outside'; id: OutsideId } | null;
 
 interface UiState {
   lang: Lang;
@@ -31,11 +32,16 @@ interface UiState {
   /** Help Desk na telefonie: co widać – zgłoszenie, narzędzia czy mapa. */
   mobilePane: MobilePane;
   setMobilePane: (p: MobilePane) => void;
+  /** Ekran powitalny: pokazywany przy pierwszej wizycie, potem z logo w górnym pasku. */
+  welcomeOpen: boolean;
+  setWelcomeOpen: (open: boolean) => void;
 }
 
 export type MobilePane = 'ticket' | 'tools' | 'map';
 
 const savedLang = (typeof localStorage !== 'undefined' && localStorage.getItem('lang')) as Lang | null;
+const WELCOME_KEY = 'welcome-seen';
+const welcomeSeen = typeof localStorage !== 'undefined' && localStorage.getItem(WELCOME_KEY) === '1';
 
 export const useUi = create<UiState>((set) => ({
   lang: savedLang === 'en' ? 'en' : 'pl',
@@ -68,4 +74,9 @@ export const useUi = create<UiState>((set) => ({
   adOpen: false,
   setAdOpen: (adOpen) => set({ adOpen }),
   setAboutOpen: (aboutOpen) => set({ aboutOpen }),
+  welcomeOpen: !welcomeSeen,
+  setWelcomeOpen: (welcomeOpen) => {
+    if (!welcomeOpen) localStorage.setItem(WELCOME_KEY, '1');
+    set({ welcomeOpen });
+  },
 }));

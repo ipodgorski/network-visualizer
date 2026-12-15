@@ -3,10 +3,11 @@ import type { DictKey } from './pl';
 /** English UI dictionary – must have the same keys as pl.ts (enforced by the type). */
 export const en: Record<DictKey, string> = {
   appTitle: 'Corporate network visualizer',
-  appSubtitle: 'A small company: 4 departments, an Active Directory server, guest Wi-Fi',
+  appSubtitle: 'A small company: 4 departments, Active Directory, Wi-Fi, Microsoft 365 cloud and remote work over VPN',
   hint: 'Click a PC, a server or a cable to see details. Start with "Scenarios" or "Active Directory".',
   scenarios: 'Scenarios',
   legend: 'Legend',
+  legendVpn: 'VPN tunnel',
   protocols: 'Protocols',
   vlans: 'VLANs',
   idleTraffic: 'Background traffic',

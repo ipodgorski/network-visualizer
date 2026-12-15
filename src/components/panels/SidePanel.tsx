@@ -5,6 +5,7 @@ import { useSimTopology } from '../../state/useSimTopology';
 import { useUi } from '../../state/uiStore';
 import { DevicePanel } from './DevicePanel';
 import { LinkPanel } from './LinkPanel';
+import { OutsidePanel } from './OutsidePanel';
 import { PacketInspector } from '../inspector/PacketInspector';
 
 export function SidePanel() {
@@ -16,11 +17,12 @@ export function SidePanel() {
   const closeInspector = useUi((s) => s.closeInspector);
   const device = selection?.type === 'device' ? topo.devices.find((d) => d.id === selection.id) : undefined;
   const link = selection?.type === 'link' ? topo.links.find((l) => l.id === selection.id) : undefined;
+  const outside = selection?.type === 'outside' ? selection.id : undefined;
   const isDesktop = typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches;
 
   return (
     <AnimatePresence>
-      {(device || link || inspected) && (
+      {(device || link || outside || inspected) && (
         <motion.aside
           key="panel"
           initial={isDesktop ? { x: 40, opacity: 0 } : { y: 60, opacity: 0 }}
@@ -38,6 +40,7 @@ export function SidePanel() {
             <>
               {device && <DevicePanel key={device.id} topo={topo} device={device} />}
               {link && <LinkPanel key={link.id} topo={topo} link={link} />}
+              {outside && <OutsidePanel key={outside} id={outside} />}
             </>
           )}
         </motion.aside>

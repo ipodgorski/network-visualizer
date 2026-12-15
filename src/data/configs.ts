@@ -29,6 +29,79 @@ ip access-list standard NAT-INSIDE
 !
 ip nat inside source list NAT-INSIDE interface GigabitEthernet0/0/1 overload`,
   },
+  'r1-firewall': {
+    id: 'r1-firewall',
+    language: 'cisco',
+    title: { pl: 'Firewall strefowy (Zone-Based Firewall)', en: 'Zone-Based Firewall' },
+    description: {
+      pl: 'Dwie strefy: WEWNATRZ (firma) i ZEWNATRZ (internet). Ruch z firmy do internetu jest sprawdzany i przepuszczany, a odpowiedzi wracają same. Połączenie zaczęte z internetu nie ma reguły, więc firewall je odrzuca.',
+      en: 'Two zones: WEWNATRZ (company) and ZEWNATRZ (internet). Traffic from the company to the internet is inspected and allowed, and replies come back on their own. A connection started from the internet has no rule, so the firewall drops it.',
+    },
+    code: `zone security WEWNATRZ
+zone security ZEWNATRZ
+!
+class-map type inspect match-any CM-DO-INTERNETU
+ match protocol tcp
+ match protocol udp
+ match protocol icmp
+!
+policy-map type inspect PM-DO-INTERNETU
+ class type inspect CM-DO-INTERNETU
+  inspect
+ class class-default
+  drop log
+!
+zone-pair security ZP-FIRMA-INTERNET source WEWNATRZ destination ZEWNATRZ
+ service-policy type inspect PM-DO-INTERNETU
+! Brak pary ZEWNATRZ -> WEWNATRZ = nowe połączenia z internetu są odrzucane
+!
+interface GigabitEthernet0/0/0
+ zone-member security WEWNATRZ
+interface GigabitEthernet0/0/1
+ zone-member security ZEWNATRZ
+interface Virtual-Template1 type tunnel
+ zone-member security WEWNATRZ`,
+  },
+  'r1-vpn': {
+    id: 'r1-vpn',
+    language: 'cisco',
+    title: { pl: 'VPN dla pracy zdalnej (FlexVPN, IKEv2)', en: 'Remote-work VPN (FlexVPN, IKEv2)' },
+    description: {
+      pl: 'Laptop z domu łączy się z R1 szyfrowanym tunelem. Login i hasło z AD sprawdza NPS na DC01, a rozszerzenie MFA wysyła powiadomienie do Authenticatora. Tunelem idzie tylko ruch do sieci firmy (split tunneling), a Teams i Outlook idą prosto do internetu.',
+      en: 'The laptop at home connects to R1 through an encrypted tunnel. NPS on DC01 checks the AD user name and password, and the MFA extension sends a prompt to Authenticator. Only traffic for the company network goes through the tunnel (split tunneling); Teams and Outlook go straight to the internet.',
+    },
+    code: `! UPROSZCZENIE: skrót konfiguracji – bez propozycji IKEv2/IPsec i certyfikatów
+aaa new-model
+aaa authentication login VPN-AD group RADIUS-AD
+aaa authorization network VPN-AD local
+!
+ip local pool VPN-POOL 10.10.80.10 10.10.80.200
+ip access-list standard SPLIT-TUNNEL
+ permit 10.10.0.0 0.0.255.255
+!
+crypto ikev2 authorization policy VPN-POL
+ pool VPN-POOL
+ dns 10.10.10.10
+ def-domain firma.local
+ route set access-list SPLIT-TUNNEL
+!
+crypto ikev2 profile VPN-PRACOWNICY
+ match identity remote any
+ authentication local rsa-sig
+ authentication remote eap query-identity
+ pki trustpoint VPN-CERT
+ aaa authentication eap VPN-AD
+ aaa authorization group eap list VPN-AD VPN-POL
+ virtual-template 1
+!
+crypto ipsec profile VPN-IPSEC
+ set ikev2-profile VPN-PRACOWNICY
+!
+interface Virtual-Template1 type tunnel
+ ip unnumbered GigabitEthernet0/0/0
+ tunnel mode ipsec ipv4
+ tunnel protection ipsec profile VPN-IPSEC`,
+  },
   'r1-routes': {
     id: 'r1-routes',
     language: 'cisco',
@@ -54,6 +127,8 @@ vlan 50
  name IT
 vlan 60
  name SPRZEDAZ
+vlan 70
+ name WIFI-FIRMA
 vlan 99
  name ZARZADZANIE
 vlan 999
@@ -100,6 +175,10 @@ interface Vlan60
  ip address 10.10.60.1 255.255.255.0
  ip helper-address 10.10.10.10
 !
+interface Vlan70
+ ip address 10.10.70.1 255.255.255.0
+ ip helper-address 10.10.10.10
+!
 interface Vlan99
  ip address 10.10.99.1 255.255.255.0`,
   },
@@ -122,6 +201,14 @@ interface GigabitEthernet1/0/2
  switchport trunk allowed vlan 30,99
 !
 ! Gi1/0/4 → SW-IT (vlan 50,99), Gi1/0/5 → SW-SPRZED (vlan 60,99) – analogicznie
+!
+! Punkt dostępowy: dwie sieci Wi-Fi = dwa VLAN-y w jednym kablu
+interface GigabitEthernet1/0/3
+ description Trunk do AP-01 (SSID Firma + Firma-Goscie)
+ switchport trunk encapsulation dot1q
+ switchport mode trunk
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 40,70
 !
 interface range TenGigabitEthernet1/1/1 - 2
  description Serwery
@@ -168,6 +255,52 @@ interface Vlan99
  ip address 10.10.99.11 255.255.255.0
 ip default-gateway 10.10.99.1`,
   },
+  'ap-ssid': {
+    id: 'ap-ssid',
+    language: 'cisco',
+    title: { pl: 'Dwie sieci Wi-Fi na jednym punkcie dostępowym', en: 'Two Wi-Fi networks on one access point' },
+    description: {
+      pl: 'SSID „Firma” wpuszcza tylko konta z AD (sprawdza je serwer RADIUS/NPS na DC01) i trafia do VLAN 70. „Firma-Goscie” to wspólne hasło i VLAN 40, który ACL odcina od sieci firmy.',
+      en: 'The "Firma" SSID only admits AD accounts (checked by the RADIUS/NPS server on DC01) and lands in VLAN 70. "Firma-Goscie" uses a shared password and VLAN 40, which an ACL cuts off from the company network.',
+    },
+    code: `! UPROSZCZENIE: pominięto kanały, moc nadawania i adres zarządzający AP
+aaa new-model
+radius server NPS-DC01
+ address ipv4 10.10.10.10 auth-port 1812 acct-port 1813
+ key <wspolny-sekret>
+aaa group server radius RADIUS-AD
+ server name NPS-DC01
+aaa authentication login EAP-AD group RADIUS-AD
+!
+dot11 ssid Firma
+ vlan 70
+ authentication open eap EAP-AD
+ authentication network-eap EAP-AD
+ authentication key-management wpa version 2
+ mbssid guest-mode
+!
+dot11 ssid Firma-Goscie
+ vlan 40
+ authentication open
+ authentication key-management wpa version 2
+ wpa-psk ascii 0 <haslo-zmieniane-co-miesiac>
+ mbssid guest-mode
+!
+interface Dot11Radio0
+ encryption vlan 70 mode ciphers aes-ccm
+ encryption vlan 40 mode ciphers aes-ccm
+ ssid Firma
+ ssid Firma-Goscie
+ mbssid
+!
+interface Dot11Radio0.70
+ encapsulation dot1Q 70
+ bridge-group 70
+interface GigabitEthernet0.70
+ encapsulation dot1Q 70
+ bridge-group 70
+! …i tak samo .40 dla gości`,
+  },
   'dc-install': {
     id: 'dc-install',
     language: 'powershell',
@@ -211,6 +344,7 @@ Add-DhcpServerv4Scope -Name "Biuro" -StartRange 10.10.20.100 -EndRange 10.10.20.
 Set-DhcpServerv4OptionValue -ScopeId 10.10.20.0 -Router 10.10.20.1 \`
   -DnsServer 10.10.10.10 -DnsDomain firma.local
 # Tak samo dla Ksiegowosc (10.10.30.0), IT (10.10.50.0) i Sprzedaz (10.10.60.0)
+# Wi-Fi firmowe (10.10.70.0): ten sam DNS, krótsza dzierżawa (1 dzień) – laptopy przychodzą i wychodzą
 
 # Zakres gości: krótka dzierżawa, publiczny DNS
 Add-DhcpServerv4Scope -Name "Goscie" -StartRange 10.10.40.100 -EndRange 10.10.40.250 \`

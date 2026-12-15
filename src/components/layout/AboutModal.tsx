@@ -20,10 +20,10 @@ const CONTENT = {
     kicker: 'O projekcie',
     title: 'Interaktywna mapa sieci firmowej z Active Directory',
     intro:
-      'Projekt portfolio na stanowisko Help Desk / IT Support. To mapa sieci małej firmy z czterema działami, serwerem Active Directory i Wi-Fi dla gości. Na animacjach widać, co dzieje się w sieci, gdy pracownik włącza komputer, loguje się, otwiera folder działu albo wchodzi na stronę. Można też samemu rozwiązywać typowe zgłoszenia.',
+      'Projekt portfolio na stanowisko Help Desk / IT Support. To mapa sieci małej firmy z czterema działami, serwerem Active Directory, Wi-Fi, chmurą Microsoft 365 i pracą zdalną przez VPN. Na animacjach widać, co dzieje się w sieci, gdy pracownik włącza komputer, loguje się, otwiera folder działu albo wchodzi na stronę. Można też samemu rozwiązywać typowe zgłoszenia.',
     builtTitle: 'Co zbudowałem',
     built: [
-      'Mapę sieci: każdy dział w osobnym VLAN-ie, serwery DC01 i FS01, router z wyjściem do internetu, Wi-Fi dla gości.',
+      'Mapę sieci: każdy dział w osobnym VLAN-ie, serwery DC01 i FS01, router z firewallem i VPN, Wi-Fi dla pracowników i gości, chmurę Microsoft 365 i laptop w domu.',
       'Okno Active Directory: działy, pracownicy, ich komputery, grupy, foldery i zasady GPO.',
       'Animacje krok po kroku: przydział adresu (DHCP), logowanie do domeny, otwarcie folderu działu, internet przez NAT, blokada gościa.',
       'Podgląd pakietu („mini Wireshark”) dla ciekawych szczegółów technicznych.',
@@ -46,10 +46,10 @@ const CONTENT = {
     kicker: 'About',
     title: 'Interactive corporate network map with Active Directory',
     intro:
-      'A portfolio project for a Help Desk / IT Support role. It is a map of a small company network with four departments, an Active Directory server and guest Wi-Fi. Animations show what happens on the network when an employee starts a PC, logs on, opens a department folder or visits a website. You can also solve typical tickets yourself.',
+      'A portfolio project for a Help Desk / IT Support role. It is a map of a small company network with four departments, an Active Directory server, Wi-Fi, the Microsoft 365 cloud and remote work over VPN. Animations show what happens on the network when an employee starts a PC, logs on, opens a department folder or visits a website. You can also solve typical tickets yourself.',
     builtTitle: 'What I built',
     built: [
-      'A network map: each department in its own VLAN, DC01 and FS01 servers, a router to the internet, guest Wi-Fi.',
+      'A network map: each department in its own VLAN, DC01 and FS01 servers, a router with a firewall and VPN, staff and guest Wi-Fi, the Microsoft 365 cloud and a laptop at home.',
       'An Active Directory window: departments, people, their PCs, groups, folders and GPO rules.',
       'Step-by-step animations: getting an address (DHCP), domain logon, opening a department folder, internet via NAT, blocking a guest.',
       'A packet viewer ("mini Wireshark") for the technical details.',

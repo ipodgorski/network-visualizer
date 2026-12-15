@@ -33,7 +33,7 @@ export const DEVICE_ACCENT: Record<DeviceKind, string> = {
   switch: '#7dd3fc',
   server: '#a5b4fc',
   pc: '#cbd5e1',
-  laptop: '#fda4af',
+  laptop: '#cbd5e1',
   printer: '#cbd5e1',
-  ap: '#fda4af',
+  ap: '#5eead4',
 };

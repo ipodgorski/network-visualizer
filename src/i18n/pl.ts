@@ -1,10 +1,11 @@
 /** Słownik interfejsu – język polski (domyślny). Klucze muszą być identyczne w en.ts. */
 export const pl = {
   appTitle: 'Wizualizator sieci firmowej',
-  appSubtitle: 'Mała firma: 4 działy, serwer Active Directory, Wi-Fi dla gości',
+  appSubtitle: 'Mała firma: 4 działy, Active Directory, Wi-Fi, chmura Microsoft 365 i praca zdalna przez VPN',
   hint: 'Kliknij komputer, serwer albo kabel, żeby zobaczyć szczegóły. Zacznij od „Scenariusze” albo „Active Directory”.',
   scenarios: 'Scenariusze',
   legend: 'Legenda',
+  legendVpn: 'tunel VPN',
   protocols: 'Protokoły',
   vlans: 'VLAN-y',
   idleTraffic: 'Ruch w tle',

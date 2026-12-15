@@ -49,6 +49,11 @@ export function DevicePanel({ topo, device }: { topo: Topology; device: Device }
           <p className="text-sm text-slate-400">{lt(device.role)}</p>
           <div className="mt-1.5 flex flex-wrap gap-1.5">
             {device.os && <Badge>{device.os}</Badge>}
+            {device.tags?.map((g) => (
+              <Badge key={g.pl} color={accent}>
+                {lt(g)}
+              </Badge>
+            ))}
             {vlan && <Badge color={vlan.color}>VLAN {vlan.id} · {lt(vlan.name)}</Badge>}
           </div>
         </div>

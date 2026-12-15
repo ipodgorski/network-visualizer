@@ -3,12 +3,12 @@ import { AboutModal } from './components/layout/AboutModal';
 import { AdPanel } from './components/layout/AdPanel';
 import { TopBar } from './components/layout/TopBar';
 import { NetworkMap } from './components/map/NetworkMap';
-import { SidePanel } from './components/panels/SidePanel';
 import { ScenarioPlayer } from './components/scenarios/ScenarioPlayer';
 import { LoadPanel } from './components/load/LoadPanel';
 import { useSim } from './state/simStore';
 import { lazy, Suspense, useState } from 'react';
 import { MobilePaneBar } from './components/layout/MobilePaneBar';
+import { Welcome } from './components/layout/Welcome';
 import { useHelpdesk } from './state/helpdeskStore';
 import { useT } from './i18n/useT';
 import { useScenario } from './state/scenarioStore';
@@ -18,6 +18,8 @@ import { useUi } from './state/uiStore';
 const HelpdeskPanel = lazy(() => import('./components/helpdesk/HelpdeskPanel').then((m) => ({ default: m.HelpdeskPanel })));
 const HelpdeskConsole = lazy(() => import('./components/helpdesk/HelpdeskConsole'));
 const HelpdeskOverlays = lazy(() => import('./components/helpdesk/HelpdeskOverlays'));
+// Panel szczegółów (interfejsy, konfiguracje, inspektor pakietu) – dopiero po pierwszym kliknięciu w mapę
+const SidePanel = lazy(() => import('./components/panels/SidePanel').then((m) => ({ default: m.SidePanel })));
 
 export default function App() {
   const { t } = useT();
@@ -34,6 +36,9 @@ export default function App() {
   // Raz załadowany Help Desk zostaje w drzewie (animacje wyjścia, zachowany stan okien)
   const [hdLoaded, setHdLoaded] = useState(hdActive);
   if (hdActive && !hdLoaded) setHdLoaded(true);
+  const wantsPanel = useUi((s) => s.selection !== null || s.inspected !== null);
+  const [panelLoaded, setPanelLoaded] = useState(wantsPanel);
+  if (wantsPanel && !panelLoaded) setPanelLoaded(true);
 
   return (
     // reducedMotion="user": framer-motion respektuje prefers-reduced-motion (pakiety SVG obsługuje useReducedMotion)
@@ -73,7 +78,11 @@ export default function App() {
           </div>
         )}
         </div>
-        <SidePanel />
+        {panelLoaded && (
+          <Suspense fallback={null}>
+            <SidePanel />
+          </Suspense>
+        )}
         {hdLoaded && (
           <Suspense fallback={null}>
             <HelpdeskOverlays />
@@ -81,6 +90,7 @@ export default function App() {
         )}
         {diagnosing && <MobilePaneBar />}
         <AboutModal />
+        <Welcome />
         <AdPanel />
       </main>
     </div>

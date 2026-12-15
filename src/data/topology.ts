@@ -51,6 +51,7 @@ export const topology: Topology = {
       // Goście dostają publiczny DNS – nie powinni nawet znać nazw z domeny firma.local.
       dhcpScope: { from: '10.10.40.100', to: '10.10.40.250', dns: ['9.9.9.9'], leaseHours: 4 },
       isolated: true,
+      zoneExtend: { side: 'right', by: 65 },
     },
     {
       id: 50,
@@ -67,6 +68,16 @@ export const topology: Topology = {
       gateway: '10.10.60.1',
       color: '#c084fc',
       dhcpScope: { from: '10.10.60.100', to: '10.10.60.200', dns: ['10.10.10.10'], leaseHours: 8 * 24 },
+    },
+    {
+      id: 70,
+      name: { pl: 'Wi-Fi firmowe', en: 'Staff Wi-Fi' },
+      subnet: '10.10.70.0/24',
+      gateway: '10.10.70.1',
+      color: '#2dd4bf',
+      // Laptopy pracowników: ten sam DNS (DC01) co kable – w domenie działa wszystko, krótsza dzierżawa
+      dhcpScope: { from: '10.10.70.100', to: '10.10.70.250', dns: ['10.10.10.10'], leaseHours: 24 },
+      zoneExtend: { side: 'left', by: 65 },
     },
     {
       id: 99,
@@ -101,7 +112,7 @@ export const topology: Topology = {
       id: 'R1',
       hostname: 'R1',
       kind: 'router',
-      role: { pl: 'Router brzegowy (NAT/PAT, ACL)', en: 'Edge router (NAT/PAT, ACL)' },
+      role: { pl: 'Router brzegowy z firewallem: NAT/PAT, ochrona przed ruchem z internetu, VPN dla pracy zdalnej', en: 'Edge router with firewall: NAT/PAT, protection from internet traffic, VPN for remote work' },
       os: 'Cisco ISR 4331 – IOS XE',
       interfaces: [
         {
@@ -126,9 +137,12 @@ export const topology: Topology = {
       services: [
         { name: 'SSH', port: 22, transport: 'TCP', running: true },
         { name: 'NAT/PAT', port: 0, transport: 'TCP/UDP', running: true },
+        { name: 'Firewall (Zone-Based)', port: 0, transport: 'TCP/UDP', running: true, description: { pl: 'Z internetu do środka wpuszcza tylko odpowiedzi na ruch, który zaczął się w firmie', en: 'From the internet it only lets in replies to traffic started inside the company' } },
+        { name: 'VPN IKEv2/IPsec', port: 500, transport: 'UDP', running: true, description: { pl: 'Tunel dla pracowników zdalnych (UDP 500 i 4500), logowanie kontem z AD + MFA', en: 'Tunnel for remote staff (UDP 500 and 4500), sign-in with an AD account + MFA' } },
       ],
-      layout: { x: 855, y: 170, layer: 1, portrait: { x: 325, y: 180 } },
-      configRefs: ['r1-nat', 'r1-routes'],
+      tags: [{ pl: 'NAT', en: 'NAT' }, { pl: 'Firewall', en: 'Firewall' }, { pl: 'VPN', en: 'VPN' }],
+      layout: { x: 855, y: 170, layer: 1, tagSide: 'left', portrait: { x: 325, y: 180 } },
+      configRefs: ['r1-nat', 'r1-firewall', 'r1-vpn', 'r1-routes'],
     },
 
     // ─────────────── Warstwa 2: przełącznik rdzeniowy L3 ───────────────
@@ -147,7 +161,8 @@ export const topology: Topology = {
         // Trunki do przełączników dostępowych – tylko potrzebne VLAN-y (dobra praktyka)
         { name: 'Gi1/0/1', mac: '00:d0:58:aa:01:01', mode: 'trunk', allowedVlans: [20, 99], nativeVlan: 999, description: 'Trunk do SW-BIURO', status: 'up' },
         { name: 'Gi1/0/2', mac: '00:d0:58:aa:01:02', mode: 'trunk', allowedVlans: [30, 99], nativeVlan: 999, description: 'Trunk do SW-KSIEG', status: 'up' },
-        { name: 'Gi1/0/3', mac: '00:d0:58:aa:01:03', mode: 'access', accessVlan: 40, description: 'AP-GOSC', status: 'up' },
+        // Jeden punkt dostępowy nadaje dwie sieci Wi-Fi (SSID) – każda w swoim VLAN-ie, więc port to trunk
+        { name: 'Gi1/0/3', mac: '00:d0:58:aa:01:03', mode: 'trunk', allowedVlans: [40, 70], nativeVlan: 999, description: 'Trunk do AP-01 (SSID Firma + Firma-Goscie)', status: 'up' },
         { name: 'Gi1/0/4', mac: '00:d0:58:aa:01:04', mode: 'trunk', allowedVlans: [50, 99], nativeVlan: 999, description: 'Trunk do SW-IT', status: 'up' },
         { name: 'Gi1/0/5', mac: '00:d0:58:aa:01:05', mode: 'trunk', allowedVlans: [60, 99], nativeVlan: 999, description: 'Trunk do SW-SPRZED', status: 'up' },
         // Interfejsy SVI – bramy domyślne VLAN-ów
@@ -157,6 +172,7 @@ export const topology: Topology = {
         { name: 'Vlan40', mac: CORE_SVI_MAC, mode: 'svi', accessVlan: 40, ip: { address: '10.10.40.1', prefix: 24, source: 'static' }, helperAddress: '10.10.10.10', aclIn: 'GOSCIE-IN', status: 'up' },
         { name: 'Vlan50', mac: CORE_SVI_MAC, mode: 'svi', accessVlan: 50, ip: { address: '10.10.50.1', prefix: 24, source: 'static' }, helperAddress: '10.10.10.10', status: 'up' },
         { name: 'Vlan60', mac: CORE_SVI_MAC, mode: 'svi', accessVlan: 60, ip: { address: '10.10.60.1', prefix: 24, source: 'static' }, helperAddress: '10.10.10.10', status: 'up' },
+        { name: 'Vlan70', mac: CORE_SVI_MAC, mode: 'svi', accessVlan: 70, ip: { address: '10.10.70.1', prefix: 24, source: 'static' }, helperAddress: '10.10.10.10', status: 'up' },
         { name: 'Vlan99', mac: CORE_SVI_MAC, mode: 'svi', accessVlan: 99, ip: { address: '10.10.99.1', prefix: 24, source: 'static' }, status: 'up' },
       ],
       services: [{ name: 'SSH', port: 22, transport: 'TCP', running: true }],
@@ -187,12 +203,14 @@ export const topology: Topology = {
         { name: 'Kerberos', port: 88, transport: 'TCP/UDP', running: true, description: { pl: 'KDC – bilety TGT i TGS', en: 'KDC – TGT and service tickets' } },
         { name: 'LDAP', port: 389, transport: 'TCP/UDP', running: true, description: { pl: 'Katalog AD – użytkownicy, grupy, GPO', en: 'AD directory – users, groups, GPOs' } },
         { name: 'SMB', port: 445, transport: 'TCP', running: true, description: { pl: 'Udziały SYSVOL i NETLOGON (GPO, skrypty)', en: 'SYSVOL and NETLOGON shares (GPOs, scripts)' } },
-        { name: 'DHCP', port: 67, transport: 'UDP', running: true, description: { pl: 'Zakresy dla VLAN 20, 30, 40, 50, 60', en: 'Scopes for VLAN 20, 30, 40, 50, 60' } },
+        { name: 'DHCP', port: 67, transport: 'UDP', running: true, description: { pl: 'Zakresy dla VLAN 20, 30, 40, 50, 60, 70', en: 'Scopes for VLAN 20, 30, 40, 50, 60, 70' } },
         { name: 'Kerberos kpasswd', port: 464, transport: 'TCP/UDP', running: true },
         { name: 'Global Catalog', port: 3268, transport: 'TCP', running: true },
         { name: 'RPC Endpoint Mapper', port: 135, transport: 'TCP', running: true },
+        { name: 'RADIUS (NPS)', port: 1812, transport: 'UDP', running: true, description: { pl: 'Sprawdza login do Wi-Fi „Firma” i do VPN (z rozszerzeniem MFA)', en: 'Checks sign-ins to the "Firma" Wi-Fi and the VPN (with the MFA extension)' } },
       ],
-      layout: { x: 330, y: 215, layer: 3, zone: 10, portrait: { x: 90, y: 240 } },
+      tags: [{ pl: 'Active Directory', en: 'Active Directory' }, { pl: 'DNS', en: 'DNS' }, { pl: 'DHCP', en: 'DHCP' }],
+      layout: { x: 330, y: 215, layer: 3, zone: 10, portrait: { x: 90, y: 235 } },
       configRefs: ['dc-install', 'dc-ous-users', 'dc-dhcp', 'dc-gpo'],
       adComputer: { ou: 'OU=Domain Controllers,DC=firma,DC=local' },
     },
@@ -216,7 +234,8 @@ export const topology: Topology = {
         { name: 'SMB', port: 445, transport: 'TCP', running: true, description: { pl: 'Udziały działów: \\\\FS01\\Biuro, Ksiegowosc, IT, Sprzedaz', en: 'Department shares: \\\\FS01\\Biuro, Ksiegowosc, IT, Sprzedaz' } },
         { name: 'Print Spooler (RPC)', port: 135, transport: 'TCP', running: true },
       ],
-      layout: { x: 330, y: 345, layer: 3, zone: 10, portrait: { x: 90, y: 390 } },
+      tags: [{ pl: 'Dyski sieciowe', en: 'File shares' }, { pl: 'Drukarki', en: 'Printers' }],
+      layout: { x: 330, y: 345, layer: 3, zone: 10, portrait: { x: 90, y: 368 } },
       configRefs: ['fs-shares'],
       adComputer: { ou: 'OU=Serwery,DC=firma,DC=local' },
     },
@@ -504,19 +523,41 @@ export const topology: Topology = {
       loggedOnUser: 'ejankowska',
     },
 
-    // ─────────────── VLAN 40 – goście Wi-Fi ───────────────
+    // ─────────────── Wi-Fi: jeden AP, dwie sieci (VLAN 70 pracownicy, VLAN 40 goście) ───────────────
     {
-      id: 'AP-GOSC',
-      hostname: 'AP-GOSC',
+      id: 'AP-01',
+      hostname: 'AP-01',
       kind: 'ap',
-      role: { pl: 'Punkt dostępowy Wi-Fi dla gości', en: 'Guest Wi-Fi access point' },
-      os: 'Autonomiczny AP (SSID: Firma-Goscie)',
+      role: { pl: 'Punkt dostępowy Wi-Fi: sieć dla pracowników i osobna dla gości', en: 'Wi-Fi access point: a staff network and a separate guest network' },
+      os: 'Autonomiczny AP (SSID: Firma, Firma-Goscie)',
       interfaces: [
-        // UPROSZCZENIE: AP działa jako most L2 w VLAN 40; jego adres zarządzający pomijamy.
-        { name: 'Gi0', mac: '00:3a:7d:40:00:01', mode: 'access', accessVlan: 40, description: 'Uplink do SW-CORE', status: 'up' },
-        { name: 'Dot11Radio0', mac: '00:3a:7d:40:00:02', mode: 'access', accessVlan: 40, description: 'SSID Firma-Goscie (WPA2-PSK)', status: 'up' },
+        // UPROSZCZENIE: AP działa jako most L2 (każdy SSID → swój VLAN); jego adres zarządzający pomijamy.
+        { name: 'Gi0', mac: '00:3a:7d:40:00:01', mode: 'trunk', allowedVlans: [40, 70], nativeVlan: 999, description: 'Trunk do SW-CORE', status: 'up' },
+        { name: 'Dot11Radio0.70', mac: '00:3a:7d:40:00:03', mode: 'access', accessVlan: 70, description: 'SSID Firma (WPA2-Enterprise, login z AD)', status: 'up' },
+        { name: 'Dot11Radio0.40', mac: '00:3a:7d:40:00:02', mode: 'access', accessVlan: 40, description: 'SSID Firma-Goscie (WPA2-PSK)', status: 'up' },
       ],
-      layout: { x: 1380, y: 215, layer: 3, zone: 40, portrait: { x: 560, y: 240 } },
+      ssids: ['Firma', 'Firma-Goscie'],
+      configRefs: ['ap-ssid'],
+      layout: { x: 1420, y: 175, layer: 3, portrait: { x: 670, y: 245 } },
+    },
+    {
+      id: 'LT-BIURO-01',
+      hostname: 'LT-BIURO-01',
+      kind: 'laptop',
+      role: { pl: 'Laptop firmowy na Wi-Fi (sala konferencyjna)', en: 'Company laptop on Wi-Fi (meeting room)' },
+      os: 'Windows 11 Pro',
+      vlan: 70,
+      interfaces: [
+        {
+          name: 'Wi-Fi',
+          mac: '8c:8d:28:4b:70:21',
+          mode: 'host',
+          ip: { address: '10.10.70.121', prefix: 24, gateway: '10.10.70.1', dns: ['10.10.10.10'], source: 'dhcp' },
+          status: 'up',
+        },
+      ],
+      layout: { x: 1320, y: 320, layer: 4, zone: 70, portrait: { x: 570, y: 345 } },
+      adComputer: { ou: 'OU=Komputery,DC=firma,DC=local' },
     },
     {
       id: 'GOSC-LAPTOP',
@@ -534,7 +575,7 @@ export const topology: Topology = {
           status: 'up',
         },
       ],
-      layout: { x: 1380, y: 345, layer: 4, zone: 40, portrait: { x: 560, y: 390 } },
+      layout: { x: 1520, y: 320, layer: 4, zone: 40, portrait: { x: 770, y: 345 } },
     },
   ],
 
@@ -545,7 +586,7 @@ export const topology: Topology = {
     { id: 'CORE-FS01', a: { device: 'SW-CORE', iface: 'Te1/1/2' }, b: { device: 'FS01', iface: 'Ethernet0' }, bandwidthMbps: 10000, medium: 'fiber', status: 'up' },
     { id: 'CORE-BIURO', a: { device: 'SW-CORE', iface: 'Gi1/0/1' }, b: { device: 'SW-BIURO', iface: 'Gi1/0/24' }, bandwidthMbps: 1000, medium: 'copper', status: 'up' },
     { id: 'CORE-KSIEG', a: { device: 'SW-CORE', iface: 'Gi1/0/2' }, b: { device: 'SW-KSIEG', iface: 'Gi1/0/24' }, bandwidthMbps: 1000, medium: 'copper', status: 'up' },
-    { id: 'CORE-AP', a: { device: 'SW-CORE', iface: 'Gi1/0/3' }, b: { device: 'AP-GOSC', iface: 'Gi0' }, bandwidthMbps: 1000, medium: 'copper', status: 'up' },
+    { id: 'CORE-AP', a: { device: 'SW-CORE', iface: 'Gi1/0/3' }, b: { device: 'AP-01', iface: 'Gi0' }, bandwidthMbps: 1000, medium: 'copper', status: 'up' },
     { id: 'BIURO-PC01', a: { device: 'SW-BIURO', iface: 'Gi1/0/1' }, b: { device: 'PC-BIURO-01', iface: 'Ethernet' }, bandwidthMbps: 1000, medium: 'copper', status: 'up' },
     { id: 'BIURO-PC02', a: { device: 'SW-BIURO', iface: 'Gi1/0/2' }, b: { device: 'PC-BIURO-02', iface: 'Ethernet' }, bandwidthMbps: 1000, medium: 'copper', status: 'up' },
     { id: 'BIURO-PRN', a: { device: 'SW-BIURO', iface: 'Gi1/0/3' }, b: { device: 'PRN-BIURO', iface: 'Ethernet' }, bandwidthMbps: 1000, medium: 'copper', status: 'up' },
@@ -562,7 +603,8 @@ export const topology: Topology = {
     { id: 'SPRZED-PC02', a: { device: 'SW-SPRZED', iface: 'Gi1/0/2' }, b: { device: 'PC-SPRZED-02', iface: 'Ethernet' }, bandwidthMbps: 1000, medium: 'copper', status: 'up' },
     { id: 'SPRZED-PC03', a: { device: 'SW-SPRZED', iface: 'Gi1/0/3' }, b: { device: 'PC-SPRZED-03', iface: 'Ethernet' }, bandwidthMbps: 1000, medium: 'copper', status: 'up' },
     // UPROSZCZENIE: łącze radiowe traktujemy jak kabel o przepustowości ~realnej dla Wi-Fi 5.
-    { id: 'AP-LAPTOP', a: { device: 'AP-GOSC', iface: 'Dot11Radio0' }, b: { device: 'GOSC-LAPTOP', iface: 'Wi-Fi' }, bandwidthMbps: 300, medium: 'wifi', status: 'up' },
+    { id: 'AP-LAPTOP', a: { device: 'AP-01', iface: 'Dot11Radio0.40' }, b: { device: 'GOSC-LAPTOP', iface: 'Wi-Fi' }, bandwidthMbps: 300, medium: 'wifi', status: 'up' },
+    { id: 'AP-LT-BIURO', a: { device: 'AP-01', iface: 'Dot11Radio0.70' }, b: { device: 'LT-BIURO-01', iface: 'Wi-Fi' }, bandwidthMbps: 866, medium: 'wifi', status: 'up' },
   ],
 
   acls: [

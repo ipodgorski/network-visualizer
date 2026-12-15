@@ -19,10 +19,11 @@ import { computeLoad } from '../../engine/load';
 import { reachability } from '../../engine/reachability';
 import { clientGroups, loadProfiles } from '../../data/loadProfiles';
 import { DeviceNode } from './DeviceNode';
-import { fitViewBox, orientTopology } from './geometry';
+import { fitViewBox, orientTopology, zoneEdgePoints } from './geometry';
 import { topology as baseTopology } from '../../data/topology';
 import { Legend } from './Legend';
 import { LinkPath } from './LinkPath';
+import { OutsideLinks, OutsideNodes, outsidePoints, OutsideZones } from './OutsideLayer';
 import { VlanZone } from './VlanZone';
 import { ZoomControls } from './ZoomControls';
 import { useT } from '../../i18n/useT';
@@ -75,7 +76,10 @@ export function NetworkMap() {
     return () => ro.disconnect();
   }, []);
   const viewTopo = useMemo(() => orientTopology(topo, portrait), [topo, portrait]);
-  const baseView = useMemo(() => fitViewBox(orientTopology(baseTopology, portrait)), [portrait]);
+  const baseView = useMemo(() => {
+    const t = orientTopology(baseTopology, portrait);
+    return fitViewBox(t, [...outsidePoints(portrait), ...zoneEdgePoints(t, portrait)]);
+  }, [portrait]);
   const pz = usePanZoom(baseView);
   const pathEls = useRef(new Map<string, SVGPathElement>());
   const packetLayer = useRef<SVGGElement>(null);
@@ -211,10 +215,12 @@ export function NetworkMap() {
         </defs>
 
         <g>
+          <OutsideZones portrait={portrait} />
           {topo.vlans.map((v) => (
-            <VlanZone key={v.id} topo={viewTopo} vlan={v} padTop={portrait ? 76 : undefined} />
+            <VlanZone key={v.id} topo={viewTopo} vlan={v} padTop={portrait ? 76 : undefined} portrait={portrait} part="area" />
           ))}
         </g>
+        <OutsideLinks topo={viewTopo} portrait={portrait} animate={idleTraffic && !reduced && !scenarioId} />
         <g>
           {topo.links.map((l) => (
             <LinkPath
@@ -230,7 +236,13 @@ export function NetworkMap() {
             />
           ))}
         </g>
+        <g>
+          {topo.vlans.map((v) => (
+            <VlanZone key={v.id} topo={viewTopo} vlan={v} padTop={portrait ? 76 : undefined} portrait={portrait} part="label" />
+          ))}
+        </g>
         <g ref={packetLayer} />
+        <OutsideNodes portrait={portrait} selected={selection?.type === 'outside' ? selection.id : undefined} onSelect={(id) => select({ type: 'outside', id })} />
         <g>
           {viewTopo.devices.map((d) => (
             <DeviceNode
