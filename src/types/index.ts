@@ -401,6 +401,8 @@ export interface Ticket {
   /** Podpowiedzi odsłaniane stopniowo (każda kosztuje punkty). */
   hints: LocalizedText[];
   fixes: FixOption[];
+  /** Skąd technik pracuje w terminalu, gdy nie da się połączyć z komputerem zgłaszającego (np. wyłączony, laptop gościa). */
+  terminalFrom?: { user: string; device: DeviceId };
   questions?: TicketQuestion[];
   checks?: TicketCheck[];
   /** Scenariusz odtwarzany po naprawie: id istniejącego albo krótki scenariusz w miejscu. Brak = od razu podsumowanie. */

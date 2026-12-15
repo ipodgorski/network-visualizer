@@ -9,7 +9,7 @@ import { deriveAd } from '../../engine/ad';
 import { deriveTopology } from '../../engine/network';
 import { completions, prompt, type Line } from '../../engine/terminal';
 import { useT } from '../../i18n/useT';
-import { activeFaults, getTicket, useHelpdesk } from '../../state/helpdeskStore';
+import { activeFaults, getTicket, terminalOf, useHelpdesk } from '../../state/helpdeskStore';
 
 const TONE: Record<NonNullable<Line['tone']>, string> = {
   out: 'text-slate-300',
@@ -30,7 +30,7 @@ export function Terminal() {
 
   const ctx = useMemo(() => {
     const f = activeFaults(hd);
-    return { topo: deriveTopology(topology, f), ad: deriveAd(activeDirectory, f), host: ticket.reporter.device, user: ticket.reporter.user, session: hd.session };
+    return { topo: deriveTopology(topology, f), ad: deriveAd(activeDirectory, f), host: terminalOf(ticket).device, user: terminalOf(ticket).user, session: hd.session };
   }, [hd, ticket]);
   const ps = prompt(ctx);
   const suggestions = completions(ctx);
@@ -70,7 +70,7 @@ export function Terminal() {
           <span className="h-2.5 w-2.5 rounded-full bg-emerald-400/70" />
         </span>
         <span className="truncate font-mono text-[11px] text-slate-400">
-          {hd.session.ssh ? `ssh admin@${hd.session.ssh}` : `${ticket.reporter.device} — FIRMA\\${ticket.reporter.user}`}
+          {hd.session.ssh ? `ssh admin@${hd.session.ssh}` : `${terminalOf(ticket).device} — FIRMA\\${terminalOf(ticket).user}`}
         </span>
         <span className="ml-auto font-mono text-[11px] text-slate-500">
           {t('commandsCount')}: {hd.commands.length}

@@ -90,6 +90,9 @@ export function pickWeighted(list: Ticket[], solved: Record<string, number>, exc
 }
 
 export const getTicket = (id: string | null): Ticket | undefined => tickets.find((t) => t.id === id);
+/** Na którym komputerze i jako kto działa terminal dla danego zgłoszenia. */
+export const terminalOf = (t: Ticket) => t.terminalFrom ?? t.reporter;
+
 export const getVariant = (t: Ticket | undefined, id: string | null): TicketVariant | undefined => t?.variants.find((v) => v.id === id);
 
 /** Awarie aktywne teraz (do topologii): wariant zgłoszenia + skutki poleceń w sesji. */
@@ -113,8 +116,12 @@ const banner = (t: Ticket): TermEntry => {
     { text: '' },
     {
       text: en
-        ? `Remote session: ${t.reporter.device} (FIRMA\\${t.reporter.user}). RSAT (Get-AD…, Get-Service) and ssh run from the technician's workstation.`
-        : `Zdalna sesja: ${t.reporter.device} (FIRMA\\${t.reporter.user}). RSAT (Get-AD…, Get-Service) i ssh działają ze stacji technika.`,
+        ? t.terminalFrom
+          ? `Cannot connect to ${t.reporter.device} remotely – you are working from the technician's workstation ${t.terminalFrom.device}.`
+          : `Remote session: ${t.reporter.device} (FIRMA\\${t.reporter.user}). RSAT (Get-AD…, Get-Service) and ssh run from the technician's workstation.`
+        : t.terminalFrom
+          ? `Nie da się połączyć zdalnie z ${t.reporter.device} – pracujesz ze stacji technika ${t.terminalFrom.device}.`
+          : `Zdalna sesja: ${t.reporter.device} (FIRMA\\${t.reporter.user}). RSAT (Get-AD…, Get-Service) i ssh działają ze stacji technika.`,
       tone: 'muted',
     },
     { text: en ? "Type 'help' for commands. Tab completes, ↑↓ browse history." : "Wpisz 'help', aby zobaczyć polecenia. Tab uzupełnia, strzałki ↑↓ przewijają historię.", tone: 'muted' },
@@ -198,8 +205,8 @@ export const useHelpdesk = create<HelpdeskState>((set, get) => ({
     const ctx = {
       topo: deriveTopology(topology, faults),
       ad: deriveAd(activeDirectory, faults),
-      host: t.reporter.device,
-      user: t.reporter.user,
+      host: terminalOf(t).device,
+      user: terminalOf(t).user,
       session: s.session,
       lang: useUi.getState().lang,
     };

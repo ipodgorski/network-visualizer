@@ -5,8 +5,9 @@
  * bez zmian w komponentach. Wariant jest losowany przy każdym otwarciu zgłoszenia.
  */
 import type { Ticket } from '../types';
+import { moreTickets } from './ticketsMore';
 
-export const tickets: Ticket[] = [
+const baseTickets: Ticket[] = [
   // ─────────────────────────────────────────────────────────────
   {
     id: 'logon-dns',
@@ -271,3 +272,6 @@ export const tickets: Ticket[] = [
     },
   },
 ];
+
+/** Wszystkie zgłoszenia trybu Help Desk (podstawowe + rozszerzone). */
+export const tickets: Ticket[] = [...baseTickets, ...moreTickets];

@@ -58,6 +58,7 @@ function ipconfig(args: string[], ctx: TermCtx): TermResult {
     return { lines: [L('Windows IP Configuration'), L(''), L(`${adapter}:`), L(''), L(dots('Connection-specific DNS Suffix') + '')], effects: { release: true } };
   }
   if (flag === '/renew') {
+    if (nic.ip?.source === 'static') return { lines: [L('Windows IP Configuration'), L(''), L('The operation failed as no adapter is in the state permissible for this operation.', 'err')] };
     const r = dhcpRequest(ctx.topo, ctx.host);
     if (!r.ok) {
       const msg =

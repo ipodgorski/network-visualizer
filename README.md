@@ -4,7 +4,7 @@ Interaktywna, animowana mapa sieci małej firmy: cztery działy (Biuro, Księgow
 
 Projekt portfolio na stanowisko **Help Desk / IT Support**. Topologia i konfiguracje odwzorowują moje laboratorium: sieć z Cisco Packet Tracer oraz Windows Server 2022 z AD DS, DNS, DHCP, GPO i udziałami plików.
 
-> 🇬🇧 *Interactive, animated map of a small corporate network with Active Directory: step-by-step packet flows, a packet inspector, load and failure simulation, and a Help Desk mode with 5 tickets and a simulated terminal. The UI has a PL/EN switch. A short English summary is at the end.*
+> 🇬🇧 *Interactive, animated map of a small corporate network with Active Directory: step-by-step packet flows, a packet inspector, load and failure simulation, and a Help Desk mode with 23 randomly drawn tickets, a simulated terminal and an AD console. The UI has a PL/EN switch. A short English summary is at the end.*
 
 **Demo:** `https://ipodgorski.github.io/network-visualizer/` *(po włączeniu GitHub Pages)*
 
@@ -20,7 +20,7 @@ Projekt portfolio na stanowisko **Help Desk / IT Support**. Topologia i konfigur
 | **Scenariusze** | Przydział adresu (DHCP DORA z relay i sondą ARP), logowanie do domeny (DNS SRV → Kerberos → LDAP → GPO przez SMB), otwarcie `\\FS01\Ksiegowosc`, internet przez NAT/PAT, blokada gościa przez ACL. Każdy krok ma prosty opis, a pod nim rozwijane „Szczegóły techniczne”. Play / Pauza / Krok / Wstecz / prędkość 0,5–2×. |
 | **Inspektor pakietów** | „Mini Wireshark”: Ethernet (MAC zmienia się na każdym skoku L3), 802.1Q tylko na trunkach, IP z TTL, TCP/UDP, pola protokołu, tabela translacji NAT. |
 | **Obciążenie i awarie** | Suwaki ruchu (użytkownicy, backup, aktualizacje, wideo), kolorowanie łączy wg wykorzystania, wykrywanie wąskich gardeł. Tryb awarii: wyłącz łącze lub urządzenie i zobacz, kto traci dostęp do czego. |
-| **Tryb Help Desk** | 5 zgłoszeń (część z losowym wariantem przyczyny), terminal z `ipconfig`, `ping`, `nslookup`, `Get-ADUser`, `Get-Service`, `net use`, `ssh` + `show …` na switchach i routerze, wybór naprawy, weryfikacja scenariuszem, czas, wynik i „idealna ścieżka diagnozy”. |
+| **Tryb Help Desk** | 23 zgłoszenia w 6 kategoriach: konta i AD, sieć, sprzęt przy biurku (np. kabel monitora, myszka, zasilanie), drukarki, oprogramowanie i bezpieczeństwo (phishing). Losowanie zgłoszeń: te już rozwiązane trafiają się rzadziej. Wiele zgłoszeń ma kilka możliwych przyczyn. Można zadawać pytania zgłaszającemu, sprawdzać sprzęt przy biurku i w szafie, pracować w konsoli (PowerShell, `ssh` na switche) i w podglądzie „Użytkownicy i komputery AD”. Na końcu: wynik, idealna ścieżka diagnozy i krótka lekcja. |
 | **O projekcie** | Opis, technologie, linki do repozytorium, CV i kontaktu. |
 
 Dodatkowo: ciemny motyw, przełącznik PL/EN, obsługa `prefers-reduced-motion`, nawigacja klawiaturą po urządzeniach.
@@ -36,6 +36,8 @@ Dodatkowo: ciemny motyw, przełącznik PL/EN, obsługa `prefers-reduced-motion`,
 | ![ACL](docs/acl-goscie.jpg) | ![Panel](docs/panel-urzadzenia.jpg) |
 | **Obciążenie łączy** | **Tryb awarii** |
 | ![Obciążenie](docs/obciazenie.jpg) | ![Awaria](docs/tryb-awarii.jpg) |
+| **Help Desk: zgłoszenia** | **Help Desk: konsola AD** |
+| ![Zgłoszenia](docs/helpdesk-zgloszenia.jpg) | ![Konsola AD](docs/helpdesk-konsola-ad.jpg) |
 | **Help Desk: terminal** | **Help Desk: podsumowanie** |
 | ![Terminal](docs/helpdesk-terminal.jpg) | ![Podsumowanie](docs/helpdesk-podsumowanie.jpg) |
 
@@ -90,7 +92,7 @@ Cała logika jest oddzielona od danych, więc sieć, scenariusze i zgłoszenia z
 | `src/data/configs.ts` | Fragmenty konfiguracji pokazywane w panelach. |
 | `src/data/scenarios.ts` | Scenariusze: kroki `from → to`, protokół, porty, pola, opis PL/EN, skutki (np. przydzielenie IP). Silnik sam wyznacza trasę, VLAN-y, MAC, TTL, NAT i ACL. |
 | `src/data/loadProfiles.ts` | Profile ruchu do symulacji obciążenia. |
-| `src/data/tickets.ts` | Zgłoszenia Help Desk: warianty przyczyny (lista „awarii”), podpowiedzi, możliwe naprawy z informacją zwrotną, scenariusz weryfikacji. |
+| `src/data/tickets.ts`, `ticketsMore.ts` | Zgłoszenia Help Desk (pytania, sprawdzenia, lekcje): warianty przyczyny (lista „awarii”), podpowiedzi, możliwe naprawy z informacją zwrotną, scenariusz weryfikacji. |
 | `src/i18n/pl.ts`, `en.ts` | Teksty interfejsu. |
 
 Awarie (`Fault` w `src/types`) są nakładane na bazową topologię przez `deriveTopology`, więc ten sam mechanizm obsługuje tryb awarii, zgłoszenia Help Desk i scenariusze.
@@ -127,7 +129,7 @@ Merytoryka sieciowa ma być poprawna, ale to wizualizacja, nie emulator. Świado
 
 ## English summary
 
-An interactive, animated visualizer of a small company network with Active Directory (`firma.local`): four departments with three PCs each, a domain controller, a file server, a router and guest Wi-Fi. Built as a Help Desk / IT Support portfolio project. Every step is explained in plain language first, with technical details one click away. Features: a layered SVG network map with VLAN zones and animated packets; an Active Directory window (departments, people, PCs, groups, folders, GPOs); device panels with Cisco IOS and PowerShell snippets; step-by-step scenarios (DHCP DORA, domain logon with Kerberos, SMB share access, Internet via NAT/PAT, guest ACL block); a packet inspector; link load and failure simulation; and a Help Desk mode with 5 tickets, a simulated Windows/IOS terminal, fix selection and scoring. All network data lives in `src/data/`. The engine in `src/engine/` is plain TypeScript with unit tests. Run it with `npm install && npm run dev`.
+An interactive, animated visualizer of a small company network with Active Directory (`firma.local`): four departments with three PCs each, a domain controller, a file server, a router and guest Wi-Fi. Built as a Help Desk / IT Support portfolio project. Every step is explained in plain language first, with technical details one click away. Features: a layered SVG network map with VLAN zones and animated packets; an Active Directory window (departments, people, PCs, groups, folders, GPOs); device panels with Cisco IOS and PowerShell snippets; step-by-step scenarios (DHCP DORA, domain logon with Kerberos, SMB share access, Internet via NAT/PAT, guest ACL block); a packet inspector; link load and failure simulation; and a Help Desk mode with 23 tickets in 6 categories (AD, network, hardware, printers, software, security), weighted random drawing (solved tickets appear less often), questions to the caller, on-site checks, a simulated Windows/IOS terminal, a read-only AD Users and Computers console, fix selection, scoring and a lesson per ticket. All network data lives in `src/data/`. The engine in `src/engine/` is plain TypeScript with unit tests. Run it with `npm install && npm run dev`.
 
 ## Licencja
 
