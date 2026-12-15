@@ -2,7 +2,7 @@
  * Rozmowa telefoniczna ze zgłaszającym: powitanie, pytania (o zgłoszenie i ogólne), ponaglenia
  * i pasek cierpliwości. Ton rozmowy wpływa na zadowolenie użytkownika w podsumowaniu.
  */
-import { ShieldCheck } from 'lucide-react';
+import { Angry, CheckCircle2, Frown, Meh, Phone, ShieldCheck, Smile, XCircle } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { GENERIC_QUESTIONS, GREETINGS, NUDGE_REPLIES, personaOf, politeForm } from '../../data/callers';
 import { activeDirectory } from '../../data/activeDirectory';
@@ -10,7 +10,14 @@ import { useT } from '../../i18n/useT';
 import { getTicket, useHelpdesk } from '../../state/helpdeskStore';
 import { conversationTxt as TXT } from '../../i18n/ui/conversation';
 
-const mood = (p: number) => (p >= 70 ? '🙂' : p >= 45 ? '😐' : p >= 25 ? '😠' : '🤬');
+/** Nastrój rozmówcy z cierpliwości – ikona i kolor. */
+const MOODS = [
+  { min: 70, Icon: Smile, cls: 'text-emerald-300 bg-emerald-400/10' },
+  { min: 45, Icon: Meh, cls: 'text-amber-200 bg-amber-400/10' },
+  { min: 25, Icon: Frown, cls: 'text-orange-300 bg-orange-400/10' },
+  { min: -1, Icon: Angry, cls: 'text-red-300 bg-red-500/10' },
+];
+const moodOf = (p: number) => MOODS.find((m) => p >= m.min)!;
 
 export function Conversation() {
   const { lt, lang } = useT();
@@ -30,17 +37,28 @@ export function Conversation() {
   return (
     <section className="rounded-xl border border-ink-600 bg-ink-850">
       <header className="flex items-center gap-2 border-b border-ink-700 px-3 py-2">
-        <span className="text-lg" aria-hidden>
-          {mood(p)}
+        <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-full ${moodOf(p).cls}`} aria-hidden>
+          {(() => {
+            const { Icon } = moodOf(p);
+            return <Icon size={18} />;
+          })()}
         </span>
         <div className="min-w-0 flex-1">
-          <div className="truncate text-xs font-semibold text-white">
-            📞 {x.call}: {name}
+          <div className="flex items-center gap-1.5 truncate text-xs font-semibold text-white">
+            <Phone size={12} className="shrink-0 text-sky-300" /> <span className="truncate">{x.call}: {name}</span>
           </div>
           <div className="text-[10.5px] text-slate-500">
             {x.temper[persona.temper][persona.female ? 1 : 0]}
-            {hd.identityVerified && <span className="ml-1.5 text-emerald-300">· ✓ {x.verified}</span>}
-            {hd.identityFailed && <span className="ml-1.5 text-red-300">· ✗ {x.failed}</span>}
+            {hd.identityVerified && (
+              <span className="ml-1.5 inline-flex items-center gap-0.5 text-emerald-300">
+                <CheckCircle2 size={11} /> {x.verified}
+              </span>
+            )}
+            {hd.identityFailed && (
+              <span className="ml-1.5 inline-flex items-center gap-0.5 text-red-300">
+                <XCircle size={11} /> {x.failed}
+              </span>
+            )}
           </div>
         </div>
         <div className="w-24" title={`${x.patience}: ${Math.round(p)}%`}>

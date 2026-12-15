@@ -20,7 +20,6 @@ import { CATEGORY } from './categories';
 import { shiftTxt as TXT } from '../../i18n/ui/shift';
 
 const PRIO_CLS = { high: 'text-red-300', medium: 'text-amber-300', low: 'text-slate-400' };
-const stars = (n: number) => '★'.repeat(Math.round(n)) + '☆'.repeat(5 - Math.round(n));
 const Stars = ({ n, size = 11 }: { n: number; size?: number }) => (
   <span className="inline-flex items-center gap-px align-[-1px]">
     {[1, 2, 3, 4, 5].map((i) => (
@@ -495,7 +494,7 @@ export function StatsModal() {
                       <span className="text-slate-500">{new Date(e.at).toLocaleDateString(lang === 'pl' ? 'pl-PL' : 'en-GB')}</span> {tk ? lt(tk.subject) : e.ticketId}
                     </span>
                     <span className="shrink-0 font-mono text-slate-400">
-                      {e.score} pkt <span className="text-amber-300">{stars(e.satisfaction)}</span> <span className="text-slate-600">{x.modes[e.mode]}</span>
+                      {e.score} pkt <Stars n={e.satisfaction} size={10} /> <span className="text-slate-600">{x.modes[e.mode]}</span>
                     </span>
                   </li>
                 );

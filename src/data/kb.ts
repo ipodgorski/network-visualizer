@@ -116,8 +116,8 @@ export const KB: KbArticle[] = [
       t('Hasło wygasło – reset z wymuszeniem zmiany przy logowaniu.', 'Password expired – reset with change required at logon.'),
     ],
     cmds: [
-      ['Get-ADUser pnowak -Properties LockedOut,Enabled,PasswordExpired', t('stan konta', 'account state')],
-      ['Unlock-ADAccount pnowak', t('odblokuj konto', 'unlock the account')],
+      ['Get-ADUser <login> -Properties LockedOut,Enabled,PasswordExpired', t('stan konta', 'account state')],
+      ['Unlock-ADAccount <login>', t('odblokuj konto', 'unlock the account')],
     ],
   },
   {
@@ -130,8 +130,8 @@ export const KB: KbArticle[] = [
       t('Nigdy nie ustawiaj „Hasło nigdy nie wygasa” zwykłym użytkownikom.', 'Never set "Password never expires" for regular users.'),
     ],
     cmds: [
-      ['Set-ADAccountPassword kwojcik -Reset', t('ustaw nowe hasło', 'set a new password')],
-      ['Set-ADUser kwojcik -ChangePasswordAtLogon $true', t('wymuś zmianę przy logowaniu', 'require change at logon')],
+      ['Set-ADAccountPassword <login> -Reset', t('ustaw nowe hasło', 'set a new password')],
+      ['Set-ADUser <login> -ChangePasswordAtLogon $true', t('wymuś zmianę przy logowaniu', 'require change at logon')],
     ],
   },
   {
@@ -154,8 +154,8 @@ export const KB: KbArticle[] = [
       t('Po dodaniu do grupy użytkownik musi się wylogować i zalogować.', 'After adding to a group the user must sign out and in.'),
     ],
     cmds: [
-      ['Get-ADUser awisniewska -Properties MemberOf', t('grupy użytkownika', 'user\'s groups')],
-      ['Add-ADGroupMember GG_Ksiegowosc -Members awisniewska', t('dodaj do grupy', 'add to group')],
+      ['Get-ADUser <login> -Properties MemberOf', t('grupy użytkownika', 'user\'s groups')],
+      ['Add-ADGroupMember GG_Ksiegowosc -Members <login>', t('dodaj do grupy', 'add to group')],
       ['gpresult /r', t('jakie zasady (GPO) dostał komputer i użytkownik', 'which policies (GPO) applied')],
     ],
   },

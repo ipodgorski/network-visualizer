@@ -14,6 +14,7 @@ import { useShift } from '../../state/shiftStore';
 import { NoteEditor } from './TicketWork';
 import { fmtTime } from './ui';
 import { summaryTxt as TXT } from '../../i18n/ui/summary';
+import { StepLabel } from './StepLabel';
 
 const H = ({ children }: { children: ReactNode }) => <h3 className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">{children}</h3>;
 
@@ -142,7 +143,7 @@ export function SummaryModal() {
               <ol className="mt-1.5 space-y-1 font-mono text-xs text-sky-200">
                 {variant!.idealPath.map((c, i) => (
                   <li key={i}>
-                    <span className="text-slate-500">{i + 1}.</span> {c}
+                    <span className="text-slate-500">{i + 1}.</span> <StepLabel step={c} />
                   </li>
                 ))}
               </ol>
@@ -150,7 +151,13 @@ export function SummaryModal() {
             {steps.length > 0 && (
               <section className="mt-4">
                 <H>{x.yours}</H>
-                <p className="mt-1.5 font-mono text-[11px] leading-relaxed text-slate-400">{steps.slice(0, 20).join('  ·  ')}</p>
+                <ul className="mt-1.5 flex flex-wrap gap-1.5 font-mono text-[11px] text-slate-300">
+                  {steps.slice(0, 20).map((st, i) => (
+                    <li key={i} className="rounded-md border border-ink-700 bg-ink-950/50 px-1.5 py-0.5">
+                      <StepLabel step={st} />
+                    </li>
+                  ))}
+                </ul>
               </section>
             )}
             {closed && (
