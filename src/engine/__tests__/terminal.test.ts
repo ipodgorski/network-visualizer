@@ -18,6 +18,7 @@ describe('terminal – zgłoszenia', () => {
     const c = ctxFor('logon-dns');
     expect(text(execute('ipconfig /all', c))).toContain('8.8.8.8');
     expect(text(execute('ping 10.10.10.10', c))).toContain('Reply from 10.10.10.10');
+    expect(text(execute('ping -n 4 10.10.10.10', c))).toContain('Reply from 10.10.10.10');
     expect(text(execute('ping dc01', c))).toContain('could not find host');
     expect(text(execute('nslookup -type=SRV _ldap._tcp.dc._msdcs.firma.local', c))).toContain('Non-existent domain');
     expect(text(execute('gpresult /r', c))).toContain('could not be contacted');

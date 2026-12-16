@@ -130,7 +130,8 @@ function ipconfig(args: string[], ctx: TermCtx): TermResult {
 
 // ───────────────────────── ping ─────────────────────────
 function ping(args: string[], ctx: TermCtx): TermResult {
-  const target = args.find((a) => !a.startsWith('-'));
+  // Wartości opcji (-n 4, -w 1000, -l 32) to nie adres celu
+  const target = args.find((a, i) => !a.startsWith('-') && !/^-[nwli]$/i.test(args[i - 1] ?? ''));
   if (!target) return { lines: [L('Usage: ping [-n count] target_name', 'err')] };
   let ip = target;
   let display = target;

@@ -3,14 +3,28 @@
  * Historia poleceń (↑↓), uzupełnianie Tab, szybkie podpowiedzi do kliknięcia (wygodne na telefonie).
  */
 import { Info } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { activeDirectory } from '../../data/activeDirectory';
 import { topology } from '../../data/topology';
 import { deriveAd } from '../../engine/ad';
 import { deriveTopology } from '../../engine/network';
 import { completions, prompt, type Line } from '../../engine/terminal';
+import { highlightPs, PS_COLORS } from '../../engine/terminal/highlight';
 import { useT } from '../../i18n/useT';
 import { activeFaults, getTicket, terminalOf, useHelpdesk } from '../../state/helpdeskStore';
+
+/** Polecenie pokolorowane jak w PowerShellu (PSReadLine). */
+function PsLine({ text }: { text: string }) {
+  return (
+    <>
+      {highlightPs(text).map((p, i) => (
+        <span key={i} style={{ color: PS_COLORS[p.kind] }}>
+          {p.text}
+        </span>
+      ))}
+    </>
+  );
+}
 
 const TONE: Record<NonNullable<Line['tone']>, string> = {
   out: 'text-slate-300',
@@ -28,13 +42,24 @@ export function Terminal() {
   const [histIdx, setHistIdx] = useState<number | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const hlRef = useRef<HTMLDivElement>(null);
+  /** Kolorowa warstwa pod polem tekstowym przesuwa się razem z tekstem, gdy polecenie jest dłuższe niż pole. */
+  const syncScroll = () => {
+    if (hlRef.current && inputRef.current) hlRef.current.scrollLeft = inputRef.current.scrollLeft;
+  };
+  useLayoutEffect(syncScroll, [input]);
 
   const ctx = useMemo(() => {
     const f = activeFaults(hd);
     return { topo: deriveTopology(topology, f), ad: deriveAd(activeDirectory, f), host: terminalOf(ticket).device, user: terminalOf(ticket).user, session: hd.session };
   }, [hd, ticket]);
   const ps = prompt(ctx);
+  // Kolory PowerShella tylko w PowerShellu – po ssh na switchu (Cisco IOS) tekst jest jednolity
+  const psMode = !hd.session.ssh;
   const suggestions = completions(ctx);
+  const match = input.trim() ? suggestions.find((s) => s.toLowerCase().startsWith(input.toLowerCase()) && s.length > input.length) : undefined;
+  /** Szara podpowiedź za kursorem, jak „InlinePrediction” w PowerShellu 7. */
+  const ghost = psMode && match ? match.slice(input.length) : '';
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
@@ -57,8 +82,11 @@ export function Terminal() {
       setInput(next === null ? '' : hd.commands[next]);
     } else if (e.key === 'Tab') {
       e.preventDefault();
-      const match = suggestions.find((s) => s.toLowerCase().startsWith(input.toLowerCase()) && s.length > input.length);
       if (match) setInput(match);
+    } else if (e.key === 'ArrowRight' && ghost && e.currentTarget.selectionStart === input.length) {
+      // Jak w PowerShellu 7: strzałka w prawo przyjmuje szarą podpowiedź
+      e.preventDefault();
+      setInput(match!);
     }
   };
 
@@ -90,7 +118,15 @@ export function Terminal() {
           <div key={i}>
             {entry.input !== undefined && (
               <div>
-                <span className="text-sky-400">{entry.prompt}</span> <span className="text-white">{entry.input}</span>
+                {entry.prompt?.startsWith('PS ') ? (
+                  <>
+                    <span style={{ color: PS_COLORS.default }}>{entry.prompt}</span> <PsLine text={entry.input} />
+                  </>
+                ) : (
+                  <>
+                    <span className="text-sky-400">{entry.prompt}</span> <span className="text-white">{entry.input}</span>
+                  </>
+                )}
               </div>
             )}
             {entry.lines.map((l, j) => (
@@ -101,21 +137,38 @@ export function Terminal() {
           </div>
         ))}
         <div className="flex items-center gap-1.5">
-          <label htmlFor="term-input" className="shrink-0 text-sky-400">
+          <label htmlFor="term-input" className={`shrink-0 ${psMode ? '' : 'text-sky-400'}`} style={psMode ? { color: PS_COLORS.default } : undefined}>
             {ps}
           </label>
-          <input
-            id="term-input"
-            ref={inputRef}
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={onKey}
-            autoComplete="off"
-            autoCapitalize="off"
-            spellCheck={false}
-            className="min-w-0 flex-1 bg-transparent text-white caret-sky-400 outline-none focus-visible:outline-none"
-            aria-label={t('terminalInput')}
-          />
+          <div className="relative min-w-0 flex-1">
+            {psMode && (
+              <div ref={hlRef} aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden whitespace-pre">
+                <PsLine text={input} />
+                {ghost && (
+                  <span data-testid="term-ghost" className="italic" style={{ color: PS_COLORS.parameter }}>
+                    {ghost}
+                  </span>
+                )}
+              </div>
+            )}
+            <input
+              id="term-input"
+              ref={inputRef}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={onKey}
+              onKeyUp={syncScroll}
+              onSelect={syncScroll}
+              onScroll={syncScroll}
+              autoComplete="off"
+              autoCapitalize="off"
+              spellCheck={false}
+              className={`relative w-full bg-transparent outline-none focus-visible:outline-none ${psMode ? 'text-transparent caret-[#CCCCCC] selection:bg-sky-500/40' : 'text-white caret-sky-400'}`}
+              aria-label={t('terminalInput')}
+              // Konsola nie ma ramki fokusu – kursor wystarcza (globalny :focus-visible jest silniejszy niż klasy Tailwinda)
+              style={{ outline: 'none' }}
+            />
+          </div>
         </div>
       </div>
       <div className="scrollbar-thin flex gap-1.5 overflow-x-auto border-t border-ink-700 bg-ink-900/80 px-3 py-2">

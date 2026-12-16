@@ -213,6 +213,28 @@ describe('UI – praca nad zgłoszeniem', () => {
     expect(screen.getAllByText(/^ℹ /).length).toBeGreaterThan(0);
   });
 
+  it('terminal koloruje polecenie jak PowerShell, podpowiada na szaro, a strzałka w prawo ją przyjmuje', async () => {
+    openHelpDesk();
+    act(() => useHelpdesk.getState().openTicket('account-locked', 'lockout', 0, 'pnowak'));
+    await screen.findByText('Konto zablokowane');
+    await consoleReady();
+    const input = document.getElementById('term-input') as HTMLInputElement;
+    fireEvent.change(input, { target: { value: 'Get-ADUser pnowak -Properties' } });
+    const span = (text: string) => screen.getAllByText(text).find((el) => el.tagName === 'SPAN' && el.closest('[aria-hidden]'))!;
+    expect(span('Get-ADUser').style.color).toBe('rgb(249, 241, 165)'); // żółty
+    expect(span('-Properties').style.color).toBe('rgb(118, 118, 118)'); // szary
+    // Szara podpowiedź z listy i przyjęcie strzałką
+    fireEvent.change(input, { target: { value: 'Search-ADAcc' } });
+    const ghost = screen.getByTestId('term-ghost');
+    expect(ghost.textContent!.length).toBeGreaterThan(0);
+    input.setSelectionRange(input.value.length, input.value.length);
+    fireEvent.keyDown(input, { key: 'ArrowRight' });
+    expect(input.value).toBe('Search-ADAcc' + ghost.textContent);
+    // Wpisane polecenie zostaje kolorowe w historii
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() => expect(screen.getAllByText('Search-ADAccount').some((el) => el.style.color === 'rgb(249, 241, 165)')).toBe(true));
+  });
+
   it('zakładka Podgląd zdarzeń na pulpicie pokazuje błąd RAID na FS01', async () => {
     useLevels.setState({ unlockAll: true });
     openHelpDesk();
