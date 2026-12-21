@@ -438,9 +438,10 @@ export const useHelpdesk = create<HelpdeskState>((set, get) => {
   easyMode: false,
   lastMessage: null,
   diagNudge: 0,
-  guided: loadJson('helpdesk-guided', true),
+  // Nowy klucz: kto wyłączył starą wersję (z układaniem planu), dostaje nowy przewodnik włączony
+  guided: loadJson('helpdesk-coach', true),
   setGuided: (guided) => {
-    saveJson('helpdesk-guided', guided);
+    saveJson('helpdesk-coach', guided);
     set({ guided });
   },
   plan: freshPlan(),

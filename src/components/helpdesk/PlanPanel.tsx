@@ -4,8 +4,8 @@
  * Nową komendę pokazuje od razu; tę, której użyto już w kilku zgłoszeniach, najpierw prosi przypomnieć.
  * Kroki odhaczają się, gdy naprawdę je zrobisz.
  */
-import { CheckCircle2, Circle, Compass, Eye, Lightbulb, RotateCcw, SkipForward, TerminalSquare } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { ArrowUp, CheckCircle2, Circle, Compass, Eye, Lightbulb, RotateCcw, SkipForward, TerminalSquare } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import { cmdKey, coachStep, explainParts, KNOWN_AFTER, linesNow, lookFor } from '../../engine/coach';
 import { noteParts } from '../../engine/notes';
 import { buildPlan, cardDone, type PlanProgress } from '../../engine/plan';
@@ -189,7 +189,7 @@ export function PlanPanel() {
           </ul>
         )}
         {card && step ? (
-          <div className="space-y-2.5 rounded-lg border border-sky-400/50 bg-sky-400/5 p-2.5">
+          <div id="coach-now" className="scroll-mt-3 space-y-2.5 rounded-lg border border-sky-400/50 bg-sky-400/5 p-2.5">
             <p className="flex items-start gap-2 text-[13px] font-medium leading-snug text-white">
               <Circle size={14} className="mt-0.5 shrink-0 text-sky-300" />
               <span>
@@ -231,5 +231,34 @@ export function PlanPanel() {
         {left > 0 && card && <p className="text-[10.5px] text-slate-500">{x.left(left)}</p>}
       </div>
     </Section>
+  );
+}
+
+/** Pasek na dole panelu z bieżącym krokiem – widoczny, gdy sam krok jest poza ekranem (po przewinięciu). */
+export function CurrentStepBar() {
+  const { lt, lang } = useT();
+  const x = planTxt[lang];
+  const card = useCoach()?.card;
+  const id = card?.id;
+  const [away, setAway] = useState(false);
+  useEffect(() => {
+    const el = document.getElementById('coach-now');
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver(([e]) => setAway(!e.isIntersecting));
+    io.observe(el);
+    return () => io.disconnect();
+  }, [id]);
+  if (!card || !away) return null;
+  return (
+    <button
+      onClick={() => document.getElementById('coach-now')?.scrollIntoView({ block: 'start' })}
+      className="sticky bottom-2 z-10 flex w-full items-center gap-2 rounded-lg border border-sky-400/60 bg-ink-900 px-3 py-2 text-left text-xs text-white shadow-lg hover:border-sky-300"
+    >
+      <Compass size={14} className="shrink-0 text-sky-300" />
+      <span className="min-w-0 flex-1">
+        {x.now}: {lt(card.text)}
+      </span>
+      <ArrowUp size={14} className="shrink-0 text-sky-300" />
+    </button>
   );
 }
