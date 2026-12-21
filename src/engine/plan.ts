@@ -1,15 +1,14 @@
 /**
- * Plan działania w trybie „z przewodnikiem”.
+ * Kroki zgłoszenia w trybie „Przewodnik”.
  *
- * Z wzorcowej ścieżki zgłoszenia (idealPath) robimy karty opisujące CEL kroku („Sprawdź konto pnowak w AD”),
- * a nie gotowe polecenie. Do tego karty stałe (diagnoza, sprawdzenie z użytkownikiem, notatka)
- * i dwie karty-pułapki ze złych napraw. Uczeń układa z nich plan, a potem wykonuje go sam.
- * Podpowiedzi są stopniowane: po co → gdzie → jak dokładnie.
+ * Z wzorcowej ścieżki zgłoszenia (idealPath) robimy karty opisujące CEL kroku („Sprawdź konto pnowak w AD”).
+ * Do tego karty stałe: diagnoza, sprawdzenie z użytkownikiem i notatka. Przewodnik pokazuje je po jednej,
+ * a jak wykonać krok (polecenie, objaśnienie, na co patrzeć) mówi engine/coach.ts.
  */
 import type { FixOption, LocalizedText, Ticket, TicketVariant } from '../types';
 import { helpFor } from '../data/cmdHelp';
 
-export type PlanKind = 'ask' | 'check' | 'identity' | 'diagnose' | 'act' | 'verify' | 'note' | 'trap';
+export type PlanKind = 'ask' | 'check' | 'identity' | 'diagnose' | 'act' | 'verify' | 'note';
 export type PlanTool = 'chat' | 'onsite' | 'terminal' | 'ssh' | 'aduc' | 'desktop' | 'portal' | 'diagnosis' | 'fix' | 'note' | 'any';
 
 export interface PlanCard {
@@ -18,14 +17,14 @@ export interface PlanCard {
   text: LocalizedText;
   /** Surowy krok ze ścieżki wzorcowej (do wykrywania, że zrobiony). */
   step?: string;
-  /** Podpowiedzi: 1 – po co, 2 – gdzie, 3 – jak dokładnie. */
+  /** Po co ten krok. */
   why: LocalizedText;
   tool: PlanTool;
   exact?: string;
-  /** Dla pułapki: dlaczego to zły pomysł. */
-  trapWhy?: LocalizedText;
   /** Pytanie (indeks) albo sprawdzenie na miejscu (id), którym wykonuje się ten krok. */
   ref?: { q?: number; c?: string };
+  /** To samo polecenie jest w kilku krokach – do odhaczenia muszą zgadzać się też jego argumenty. */
+  strict?: boolean;
 }
 
 const t = (pl: string, en: string): LocalizedText => ({ pl, en });
@@ -58,7 +57,7 @@ const GOALS: [RegExp, (m: RegExpMatchArray) => LocalizedText][] = [
   [/^show interfaces status/i, () => t('Sprawdź stan portów na przełączniku', 'Check the port status on the switch')],
   [/^show vlan/i, () => t('Sprawdź, który port jest w którym VLAN-ie', 'Check which port is in which VLAN')],
   [/^show logging/i, () => t('Przejrzyj dziennik zdarzeń przełącznika', 'Read the switch event log')],
-  [/^net use (\S+:)/i, (m) => t(`Podłącz dysk sieciowy ${m[1]}`, `Map network drive ${m[1]}`)],
+  [/^net use (\S+:)/i, (m) => t(`Spróbuj podłączyć dysk ${m[1]} i przeczytaj komunikat`, `Try to map drive ${m[1]} and read the message`)],
   [/^net use$/i, () => t('Sprawdź podłączone dyski sieciowe', 'Check the mapped network drives')],
   [/^whoami \/groups/i, () => t('Sprawdź na komputerze, w jakich grupach jest użytkownik', 'Check on the PC which groups the user is in')],
   [/^get-adprincipalgroupmembership (\S+)/i, (m) => t(`Sprawdź grupy użytkownika ${m[1]} w AD`, `Check the AD groups of ${m[1]}`)],
@@ -109,6 +108,8 @@ export function kindOf(step: string): PlanKind {
   if (/^portal:/i.test(step)) return 'check';
   // „ipconfig /renew” w ścieżkach służy do sprawdzenia, czy DHCP odpowiada
   if (/^ipconfig \/renew/i.test(step)) return 'check';
+  // Próba podłączenia dysku pokazuje komunikat błędu (np. brak uprawnień) – to test, nie naprawa
+  if (/^net use \S+:/i.test(step)) return 'check';
   if (COMMAND.test(step)) return READ_ONLY.test(step) && !/→|;|\+/.test(step) ? 'check' : /^ssh \S+ → show/i.test(step) ? 'check' : 'act';
   return 'act';
 }
@@ -139,16 +140,6 @@ function bestMatch(text: string, list: string[]): number {
 
 const VIA_TOOL: Record<NonNullable<FixOption['via']>, PlanTool> = { terminal: 'terminal', ssh: 'ssh', aduc: 'aduc', desktop: 'desktop', portal: 'portal', desk: 'onsite', rack: 'onsite', decision: 'fix' };
 
-/** Prosty, stały „los” – kolejność kart nie skacze przy każdym odświeżeniu. */
-function seeded(key: string) {
-  let h = 2166136261;
-  for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 16777619);
-  return () => {
-    h = Math.imul(h ^ (h >>> 15), 2246822507) ^ Math.imul(h ^ (h >>> 13), 3266489909);
-    return ((h >>>= 0) % 10000) / 10000;
-  };
-}
-
 const identityCard = (id: string): PlanCard => ({
   id,
   kind: 'identity',
@@ -159,10 +150,8 @@ const identityCard = (id: string): PlanCard => ({
 });
 
 export interface Plan {
-  /** Karty w kolejności wzorcowej (bez pułapek). */
+  /** Karty w kolejności wykonywania. */
   expected: PlanCard[];
-  /** Wszystkie karty do wyboru, wymieszane (z pułapkami). */
-  pool: PlanCard[];
 }
 
 export function buildPlan(ticket: Ticket, variant: TicketVariant): Plan {
@@ -185,6 +174,7 @@ export function buildPlan(ticket: Ticket, variant: TicketVariant): Plan {
       // Czasem to, co trzeba sprawdzić, mówi użytkownik (np. „czy dioda świeci”)
       const qi = bestMatch(body, questions);
       if (qi >= 0) return { ...base, tool: 'chat', exact: `„${questions[qi]}”`, ref: { q: qi } };
+      if (/onedrive|windows update|prywatności|w teams/i.test(body)) return { ...base, tool: 'desktop' };
       return { ...base, tool: checks.length ? 'onsite' : 'any' };
     }
     const isCmd = COMMAND.test(body);
@@ -193,7 +183,7 @@ export function buildPlan(ticket: Ticket, variant: TicketVariant): Plan {
     const tool: PlanTool = portal ? 'portal' : isCmd ? (/^(ssh|show)/i.test(body) ? 'ssh' : 'terminal') : kind === 'act' ? fixTool : 'any';
     const why =
       kind === 'act'
-        ? t('Usuń przyczynę, którą znalazłeś. Zmieniaj dopiero po diagnozie.', 'Remove the cause you found. Change things only after the diagnosis.')
+        ? t('Usuń znalezioną przyczynę. Zmieniaj dopiero po diagnozie.', 'Remove the cause you found. Change things only after the diagnosis.')
         : help ?? t('To pokaże Ci, czy ten element działa.', 'This shows whether this part works.');
     const exact = isCmd || portal ? body : kind === 'act' && fix?.command && fix.command !== '—' ? fix.command : undefined;
     return { id: `p${i}`, kind, step, text: goalOf(body), why, tool, exact };
@@ -205,7 +195,7 @@ export function buildPlan(ticket: Ticket, variant: TicketVariant): Plan {
       id: 'fix',
       kind: 'act',
       text: fix.label,
-      why: t('Usuń przyczynę, którą znalazłeś. Zmieniaj dopiero po diagnozie.', 'Remove the cause you found. Change things only after the diagnosis.'),
+      why: t('Usuń znalezioną przyczynę. Zmieniaj dopiero po diagnozie.', 'Remove the cause you found. Change things only after the diagnosis.'),
       tool: fixTool,
       exact: fix.command && fix.command !== '—' ? fix.command : undefined,
     });
@@ -220,73 +210,28 @@ export function buildPlan(ticket: Ticket, variant: TicketVariant): Plan {
   cards.splice(firstAct < 0 ? cards.length : firstAct, 0, diag);
   cards.push(
     { id: 'verify', kind: 'verify', text: t('Sprawdź z użytkownikiem, czy już działa', 'Check with the user that it works now'), why: t('Naprawa jest skończona dopiero, gdy użytkownik potwierdzi, że działa.', 'A fix is done only when the user confirms it works.'), tool: 'chat' },
-    { id: 'note', kind: 'note', text: t('Uzupełnij notatkę i zamknij zgłoszenie', 'Write the ticket note and close the ticket'), why: t('Notatka: objaw, co sprawdziłeś, przyczyna, rozwiązanie. Przyda się, gdy problem wróci.', 'The note: symptom, what you checked, cause, solution. Useful if the problem comes back.'), tool: 'note' },
+    { id: 'note', kind: 'note', text: t('Uzupełnij notatkę i zamknij zgłoszenie', 'Write the ticket note and close the ticket'), why: t('Notatka: objaw, co sprawdzono, przyczyna, rozwiązanie. Przyda się, gdy problem wróci.', 'The note: symptom, what you checked, cause, solution. Useful if the problem comes back.'), tool: 'note' },
   );
 
-  // Dwie pułapki: złe naprawy z tego zgłoszenia (z wyjaśnieniem, dlaczego)
-  const rnd = seeded(`${ticket.id}/${variant.id}`);
-  const traps = ticket.fixes
-    .filter((f) => f.id !== variant.correctFix && f.id !== 'escalate')
-    .map((f) => ({ f, why: f.feedbackByVariant?.[variant.id] ?? f.feedback }))
-    .filter((x) => x.why.pl.trim())
-    .sort(() => rnd() - 0.5)
-    .slice(0, 2)
-    .map(({ f, why }): PlanCard => ({ id: `x:${f.id}`, kind: 'trap', text: f.label, why: t('', ''), tool: 'any', trapWhy: why }));
-
-  const pool = [...cards, ...traps].map((c) => ({ c, k: rnd() })).sort((a, b) => a.k - b.k).map((x) => x.c);
-  return { expected: cards, pool };
+  const names = cards.map((c) => (c.step && COMMAND.test(c.step) ? words(c.step)[0] : ''));
+  cards.forEach((c, i) => {
+    if (names[i] && names.filter((n) => n === names[i]).length > 1) c.strict = true;
+  });
+  return { expected: cards };
 }
-
-export interface PlanIssue {
-  kind: 'trap' | 'missing' | 'order';
-  text: LocalizedText;
-}
-
-/** Ocena ułożonego planu: pułapki, brakujące kroki i kilka zasad kolejności (bez czepiania się kolejności sprawdzeń). */
-export function evaluatePlan(plan: Plan, order: string[]): { ok: boolean; issues: PlanIssue[] } {
-  const byId = new Map(plan.pool.map((c) => [c.id, c]));
-  const chosen = order.map((id) => byId.get(id)).filter((c): c is PlanCard => !!c);
-  const issues: PlanIssue[] = [];
-  for (const c of chosen.filter((x) => x.kind === 'trap')) {
-    issues.push({ kind: 'trap', text: t(`„${c.text.pl}” – ${c.trapWhy?.pl}`, `"${c.text.en}" – ${c.trapWhy?.en}`) });
-  }
-  const missing = plan.expected.filter((c) => !order.includes(c.id));
-  if (missing.length) {
-    issues.push({ kind: 'missing', text: t(`Brakuje ${missing.length === 1 ? 'kroku' : 'kroków'}: ${missing.map((c) => `„${c.text.pl}”`).join(', ')}.`, `Missing: ${missing.map((c) => `"${c.text.en}"`).join(', ')}.`) });
-  }
-  const pos = (id: string) => order.indexOf(id);
-  const acts = chosen.filter((c) => c.kind === 'act');
-  const lastAct = Math.max(-1, ...acts.map((c) => pos(c.id)));
-  const firstAct = acts.length ? Math.min(...acts.map((c) => pos(c.id))) : Infinity;
-  if (pos('diag') >= 0 && firstAct < pos('diag')) {
-    issues.push({ kind: 'order', text: t('Naprawa jest przed diagnozą. Najpierw ustal przyczynę, potem zmieniaj – inaczej naprawiasz na ślepo.', 'The fix comes before the diagnosis. Find the cause first, then change things – otherwise you fix blindly.') });
-  }
-  const identity = chosen.find((c) => c.kind === 'identity');
-  if (identity && firstAct < pos(identity.id)) {
-    issues.push({ kind: 'order', text: t('Tożsamość sprawdź przed zmianą na koncie – oszust też może dzwonić.', 'Verify identity before changing the account – a fraudster may be calling too.') });
-  }
-  if (pos('verify') >= 0 && pos('verify') < lastAct) {
-    issues.push({ kind: 'order', text: t('Sprawdzenie z użytkownikiem ma sens dopiero po naprawie.', 'Checking with the user only makes sense after the fix.') });
-  }
-  if (pos('note') >= 0 && pos('note') !== order.length - 1) {
-    issues.push({ kind: 'order', text: t('Notatka i zamknięcie zgłoszenia to ostatni krok.', 'The note and closing the ticket are the last step.') });
-  }
-  return { ok: issues.length === 0, issues };
-}
-
-/** Wzorcowa kolejność (do „Pokaż wzorcowy plan”). */
-export const modelOrder = (plan: Plan) => plan.expected.map((c) => c.id);
 
 /** Co już zrobiono w zgłoszeniu – do automatycznego odhaczania kroków planu. */
 export interface PlanProgress {
   commands: string[];
   /** Zadane pytania (indeksy) i zrobione sprawdzenia na miejscu (id). */
   asked: number[];
+  /** Ile zadano pytań ogólnych („czy u innych też?”). */
+  general?: number;
   checked: string[];
   toolsOpened: string[];
   identityDone: boolean;
   diagnosed: boolean;
-  /** Wprowadzono jakąś zmianę (dobrą albo złą – plan nie zdradza, która była dobra). */
+  /** Właściwa naprawa jest zrobiona. */
   fixed: boolean;
   /** Użytkownik potwierdził, że działa. */
   verified: boolean;
@@ -294,14 +239,15 @@ export interface PlanProgress {
 }
 
 const words = (s: string) => s.trim().toLowerCase().split(/\s+/);
-/** Polecenie pasuje do kroku, jeśli zgadza się nazwa (a dla ssh/show/net – także drugie słowo). */
-function commandMatches(step: string, typed: string): boolean {
-  const first = step.split(/\s*(?:→|;|\+)\s*/)[0];
-  const a = words(first);
+/** Polecenie pasuje do kroku, jeśli zgadza się nazwa (dla ssh/show/net… także drugie słowo, przy `strict` – wszystkie argumenty). */
+function commandMatches(step: string, typed: string, strict = false): boolean {
+  const a = words(step.replace(/\s*\([^)]*\)\s*$/, ''));
   const b = words(typed);
-  const n = ['ssh', 'show', 'net', 'w32tm', 'test-computersecurechannel'].includes(a[0]) ? 2 : 1;
-  return a.slice(0, n).every((w, i) => b[i] === w);
+  const n = strict ? a.length : ['ssh', 'show', 'net', 'w32tm'].includes(a[0]) ? 2 : 1;
+  return a[0] === b[0] && a.slice(1, n).every((w) => b.includes(w));
 }
+/** Krok „ssh SW-CORE → show …” jest zrobiony dopiero po wszystkich poleceniach. */
+const stepTyped = (step: string, commands: string[], strict?: boolean) => step.split(/\s*(?:→|;|\+)\s*/).every((part) => commands.some((c) => commandMatches(part, c, strict)));
 
 export function cardDone(card: PlanCard, p: PlanProgress): boolean {
   switch (card.kind) {
@@ -310,7 +256,6 @@ export function cardDone(card: PlanCard, p: PlanProgress): boolean {
     case 'verify':
       return p.verified;
     case 'act':
-      if (card.step && COMMAND.test(card.step) && p.commands.some((c) => commandMatches(card.step!, c))) return true;
       return p.fixed;
     case 'note':
       return p.noteDone;
@@ -322,9 +267,11 @@ export function cardDone(card: PlanCard, p: PlanProgress): boolean {
       if (card.ref?.c !== undefined) return p.checked.includes(card.ref.c);
       const step = (card.step ?? '').replace(/^[💬🔎]\s*/u, '');
       if (/^portal:/i.test(step)) return p.toolsOpened.includes('portal');
-      if (COMMAND.test(step)) return p.commands.some((c) => commandMatches(step, c));
+      if (COMMAND.test(step)) return stepTyped(step, p.commands, card.strict);
+      if (card.tool === 'desktop') return p.toolsOpened.includes('desktop');
       // UPROSZCZENIE: krok bez odpowiednika w pytaniach/sprawdzeniach liczymy po pierwszej rozmowie lub oględzinach
-      return card.kind === 'ask' ? p.asked.length > 0 : p.asked.length + p.checked.length > 0;
+      const talked = p.asked.length + (p.general ?? 0);
+      return card.kind === 'ask' ? talked > 0 : talked + p.checked.length > 0;
     }
     default:
       return false;

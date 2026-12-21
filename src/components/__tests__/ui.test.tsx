@@ -129,40 +129,37 @@ describe('UI – praca nad zgłoszeniem', () => {
     expect(await screen.findByRole('button', { name: /Zakończ dzień|Zakończ naukę/ })).toBeTruthy();
   });
 
-  it('przewodnik: najpierw plan z kart (pułapki są wytykane), potem kroki odhaczają się same, a diagnoza czeka na sprawdzenie', async () => {
-    useHelpdesk.setState({ guided: true });
+  it('przewodnik: od razu mówi, co wpisać i co to znaczy; kroki odhaczają się same, a znaną komendę każe przypomnieć', async () => {
+    useHelpdesk.setState({ guided: true, cmdUses: {} });
     openHelpDesk();
     act(() => useHelpdesk.getState().openTicket('account-locked', 'lockout', 0, 'pnowak'));
-    expect(await screen.findByText('Plan działania')).toBeTruthy();
+    expect(await screen.findByText('Co teraz zrobić')).toBeTruthy();
     await consoleReady();
-    // Dopóki plan nie jest ułożony, nie ma diagnozy ani gotowych napraw
-    expect(screen.queryByText('Diagnoza')).toBeNull();
-    // Zły plan: od razu naprawa (pułapka „Zresetuj hasło”) i nic więcej
-    fireEvent.click(screen.getByRole('button', { name: 'Zresetuj hasło' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Sprawdź plan' }));
-    expect(await screen.findByText('Do poprawy')).toBeTruthy();
-    expect(screen.getByText(/„Zresetuj hasło” –/)).toBeTruthy();
-    expect(screen.getByText(/Brakuje kroków/)).toBeTruthy();
-    // Wzorcowy plan, potem akceptacja
-    fireEvent.click(screen.getByRole('button', { name: /Pokaż wzorcowy plan/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Sprawdź plan' }));
-    expect(await screen.findByText('Twój plan – wykonuj po kolei')).toBeTruthy();
-    expect(useHelpdesk.getState().plan.status).toBe('accepted');
-    // Diagnoza zablokowana, dopóki nic nie sprawdzono; gotowej listy napraw nie ma
+    // Nic nie trzeba układać: od razu widać pierwszą komendę, jej części i na co patrzeć
+    expect(screen.queryByText(/Sprawdź plan/)).toBeNull();
+    expect(screen.getAllByText('Search-ADAccount -LockedOut').length).toBeGreaterThan(0);
+    expect(screen.getByText(/tylko konta zablokowane/)).toBeTruthy();
+    expect(screen.getByText('Na co patrzeć w wyniku')).toBeTruthy();
+    // Diagnoza czeka na sprawdzenie, a gotowej listy napraw nie ma
     expect(screen.getByText(/Najpierw sprawdź, co się dzieje/)).toBeTruthy();
     expect(screen.queryByText(/Pokaż gotowe opcje/)).toBeNull();
-    // Podpowiedzi stopniowane: po co → gdzie → jak dokładnie
-    const step = screen.getByText(/Wyszukaj zablokowane konta w AD/).closest('li')!;
-    fireEvent.click(within(step).getByRole('button', { name: /Po co\?/ }));
-    fireEvent.click(within(step).getByRole('button', { name: /Gdzie\?/ }));
-    fireEvent.click(within(step).getByRole('button', { name: /Jak dokładnie\?/ }));
-    expect(within(step).getByText('Search-ADAccount -LockedOut')).toBeTruthy();
     type('Search-ADAccount -LockedOut');
+    expect(await screen.findByText('1/7')).toBeTruthy();
     type('Get-ADUser pnowak -Properties *');
     expect(await screen.findByText('2/7')).toBeTruthy();
-    // Po dwóch sprawdzeniach można wybrać przyczynę
-    expect(screen.queryByText(/Najpierw sprawdź, co się dzieje/)).toBeNull();
     expect(screen.getByLabelText(/zablokował konto/)).toBeTruthy();
+    // Podpowiedzi o przyczynie są przy kroku „diagnoza” i nic nie kosztują
+    act(() => useHelpdesk.getState().verifyIdentity());
+    fireEvent.click(await screen.findByRole('button', { name: /Podpowiedz, co jest przyczyną/ }));
+    expect(screen.getByText(getTicket('account-locked')!.hints[0].pl)).toBeTruthy();
+    // Komenda użyta już w kilku zgłoszeniach: najpierw z pamięci, podgląd jednym kliknięciem
+    act(() => {
+      useHelpdesk.setState({ cmdUses: { 'search-adaccount': 2 } });
+      useHelpdesk.getState().openTicket('account-locked', 'lockout', 0, 'pnowak');
+    });
+    expect(await screen.findByText(/Tę komendę już znasz/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Przypomnij komendę/ }));
+    expect(screen.getByText(/tylko konta zablokowane/)).toBeTruthy();
   });
 
   it('konsola AD: wejście do OU, właściwości konta → „Odblokuj konto”, a w GPMC zmiana ustawienia GPO zostaje w domenie', async () => {

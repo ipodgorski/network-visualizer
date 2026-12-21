@@ -11,6 +11,7 @@ import { deriveTopology } from '../../engine/network';
 import { completions, prompt, type Line } from '../../engine/terminal';
 import { highlightPs, PS_COLORS } from '../../engine/terminal/highlight';
 import { useT } from '../../i18n/useT';
+import { useCoach } from './PlanPanel';
 import { activeFaults, getTicket, terminalOf, useHelpdesk } from '../../state/helpdeskStore';
 
 /** Polecenie pokolorowane jak w PowerShellu (PSReadLine). */
@@ -56,7 +57,10 @@ export function Terminal() {
   const ps = prompt(ctx);
   // Kolory PowerShella tylko w PowerShellu – po ssh na switchu (Cisco IOS) tekst jest jednolity
   const psMode = !hd.session.ssh;
-  const suggestions = completions(ctx);
+  // Polecenie z przewodnika jest pierwsze: szara podpowiedź i Tab prowadzą do niego w trakcie pisania
+  const coach = useCoach();
+  const all = completions(ctx);
+  const suggestions = coach?.nextLine ? [coach.nextLine, ...all.filter((s) => s !== coach.nextLine)] : all;
   const match = input.trim() ? suggestions.find((s) => s.toLowerCase().startsWith(input.toLowerCase()) && s.length > input.length) : undefined;
   /** Szara podpowiedź za kursorem, jak „InlinePrediction” w PowerShellu 7. */
   const ghost = psMode && match ? match.slice(input.length) : '';

@@ -19,7 +19,7 @@ import { ShiftClock } from './ShiftUi';
 import { LEVEL, OptionButton, PRIORITY, Pill, Section, Timer } from './ui';
 import { ticketTxt as TXT } from '../../i18n/ui/ticket';
 import { planTxt } from '../../i18n/ui/plan';
-import { investigation, PlanPanel } from './PlanPanel';
+import { investigation, PlanPanel, useCoach } from './PlanPanel';
 import { useTutorial } from './Tutorial';
 
 /** Tryb z przewodnikiem (wyłączony na czas samouczka, który prowadzi po swojemu). */
@@ -87,7 +87,9 @@ function Diagnosis() {
   const ticket = getTicket(hd.ticketId)!;
   const guided = useGuided();
   const inv = investigation(hd);
-  const locked = guided && !inv.ok;
+  // Przewodnik nie może utknąć: gdy jego kroki sprawdzające są zrobione, diagnoza jest otwarta
+  const coach = useCoach();
+  const locked = guided && !inv.ok && !coach?.diagnoseReady;
   const [choice, setChoice] = useState<string | null>(hd.diagnosis);
   const [editing, setEditing] = useState(!hd.diagnosis);
   // Próba zmiany bez diagnozy: przewiń do panelu i mignij nim, żeby było jasne, czego brakuje
@@ -262,8 +264,6 @@ export function TicketWork() {
   const lvl = LEVEL[ticket.level ?? 1];
   const last = hd.lastMessage;
   const p = planTxt[lang];
-  // W trybie z przewodnikiem najpierw plan – reszta panelu pojawia się po jego ułożeniu (albo pominięciu)
-  const planning = guided && hd.plan.status === 'building';
 
   return (
     <div className="space-y-3 p-3 sm:p-4">
@@ -317,17 +317,13 @@ export function TicketWork() {
       </article>
 
       {guided && <PlanPanel />}
-      {!planning && (
-        <>
-          <Conversation />
-          <OnSite />
-          <Diagnosis />
-          <FixPanel />
-          <Section icon={NotebookPen} title={x.note}>
-            <NoteEditor />
-          </Section>
-        </>
-      )}
+      <Conversation />
+      <OnSite />
+      <Diagnosis />
+      <FixPanel />
+      <Section icon={NotebookPen} title={x.note}>
+        <NoteEditor />
+      </Section>
 
       <AnimatePresence>
         {last && (
@@ -340,8 +336,9 @@ export function TicketWork() {
         )}
       </AnimatePresence>
 
-      <div className={`space-y-2 ${planning ? 'hidden' : ''}`}>
-        {ticket.hints.slice(0, hd.hintsShown).map((h, i) => (
+      <div className="space-y-2">
+        {/* W przewodniku te same podpowiedzi są przy kroku „diagnoza” */}
+        {!guided && ticket.hints.slice(0, hd.hintsShown).map((h, i) => (
           <p key={i} className="rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-xs leading-relaxed text-sky-100">
             <span className="font-semibold">
               {x.hint} {i + 1}:
@@ -349,7 +346,7 @@ export function TicketWork() {
             {lt(h)}
           </p>
         ))}
-        {hd.hintsShown < ticket.hints.length && (
+        {!guided && hd.hintsShown < ticket.hints.length && (
           <button className="flex items-center gap-1.5 text-xs text-sky-300 hover:text-sky-200" onClick={hd.showHint}>
             <Lightbulb size={13} /> {x.showHint}
           </button>

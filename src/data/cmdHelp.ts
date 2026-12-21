@@ -89,6 +89,8 @@ export const CMD_HELP: Record<string, LocalizedText> = {
   'no shutdown': t('Włącza port (także po err-disabled, razem z wcześniejszym shutdown).', 'Enables the port (also after err-disabled, together with a prior shutdown).'),
   shutdown: t('Wyłącza port.', 'Disables the port.'),
   'ip helper-address': t('Przekazuje prośby DHCP z sieci działu do serwera DHCP w innej sieci.', 'Relays DHCP requests from the department network to a DHCP server in another network.'),
+  end: t('Wychodzi z trybu konfiguracji. Zostajesz na przełączniku.', 'Leaves configuration mode. You stay on the switch.'),
+  exit: t('Zamyka połączenie z przełącznikiem i wraca do PowerShella.', 'Closes the switch connection and returns to PowerShell.'),
   write: t('Zapisuje konfigurację, żeby przetrwała restart.', 'Saves the configuration so it survives a reboot.'),
 };
 
