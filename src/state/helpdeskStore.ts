@@ -5,7 +5,7 @@
 import { create } from 'zustand';
 import { activeDirectory } from '../data/activeDirectory';
 import { tickets } from '../data/tickets';
-import { buildPlan, evaluatePlan, modelOrder, type PlanIssue } from '../engine/plan';
+import { cmdKey } from '../engine/coach';
 import { topology } from '../data/topology';
 import { deriveAd } from '../engine/ad';
 import { deriveTopology } from '../engine/network';
@@ -40,20 +40,17 @@ export interface ChatMsg {
   text: LocalizedText;
 }
 
+/** Stan przewodnika w bieżącym zgłoszeniu. */
 export interface PlanState {
-  /** building – układanie, accepted – plan gotowy (wykonywanie), skipped – pominięty. */
-  status: 'building' | 'accepted' | 'skipped';
-  order: string[];
-  attempts: number;
-  revealed: boolean;
-  issues: PlanIssue[] | null;
   /** Kroki odhaczone ręcznie. */
   ticks: string[];
-  /** Poziom podpowiedzi dla kroku (1 – po co, 2 – gdzie, 3 – jak dokładnie). */
-  hints: Record<string, number>;
+  /** Kroki, przy których odkryto znane już polecenie („Przypomnij komendę”). */
+  shown: string[];
+  /** Od którego polecenia liczy się naprawa: wcześniejsze próby (przed diagnozą) niczego nie zmieniły. */
+  fixFrom: number;
 }
 
-const freshPlan = (): PlanState => ({ status: 'building', order: [], attempts: 0, revealed: false, issues: null, ticks: [], hints: {} });
+const freshPlan = (): PlanState => ({ ticks: [], shown: [], fixFrom: 0 });
 
 export interface BestResult {
   score: number;
@@ -134,22 +131,16 @@ interface HelpdeskState {
   lastMessage: Line[] | null;
   /** Rośnie, gdy ktoś próbuje coś zmienić bez diagnozy – panel „Diagnoza” wtedy się podświetla. */
   diagNudge: number;
-  /** Tryb z przewodnikiem: najpierw plan działania, stopniowane podpowiedzi, bez gotowych napraw do klikania. */
+  /** Tryb z przewodnikiem: krok po kroku, z poleceniami i objaśnieniami, bez gotowych napraw do klikania. */
   guided: boolean;
   setGuided: (on: boolean) => void;
   plan: PlanState;
   /** Narzędzia otwarte w tym zgłoszeniu (konsola AD, pulpit, portal) – liczą się jako sprawdzanie. */
   toolsOpened: ConsoleTab[];
-  planAdd: (id: string) => void;
-  planRemove: (id: string) => void;
-  planClear: () => void;
-  planSubmit: () => void;
-  planReveal: () => void;
-  planSkip: () => void;
-  /** Wróć do układania planu (po pominięciu). */
-  planBuild: () => void;
+  /** W ilu zgłoszeniach użyto danego polecenia (klucz z cmdKey) – znane polecenia przewodnik każe sobie przypomnieć. */
+  cmdUses: Record<string, number>;
   planTick: (id: string) => void;
-  planHint: (id: string) => void;
+  planShow: (id: string) => void;
 
   setConsoleTab: (t: ConsoleTab) => void;
   greet: (i: number) => void;
@@ -225,7 +216,7 @@ export function diagText(t: Ticket, id: string): LocalizedText {
   return GENERIC_CAUSES[t.category][Number(rest)] ?? { pl: '', en: '' };
 }
 
-type ScoreInput = Pick<HelpdeskState, 'hintsShown' | 'wrongFixes' | 'commands' | 'checked' | 'diagnosis' | 'diagChanges' | 'mistakes' | 'easyMode' | 'extraActions' | 'variantId'> & { note?: string; leftovers?: Fault[] };
+type ScoreInput = Pick<HelpdeskState, 'wrongFixes' | 'commands' | 'checked' | 'diagnosis' | 'diagChanges' | 'mistakes' | 'easyMode' | 'extraActions' | 'variantId'> & { note?: string; leftovers?: Fault[] };
 
 export interface ScoreItem {
   key: string;
@@ -238,9 +229,8 @@ export function scoreBreakdown(s: ScoreInput, ideal: number): { total: number; i
   const T = (pl: string, en: string): LocalizedText => ({ pl, en });
   const items: ScoreItem[] = [];
   const add = (key: string, label: LocalizedText, delta: number) => delta && items.push({ key, label, delta });
-  add('hints', T(`Podpowiedzi (${s.hintsShown})`, `Hints (${s.hintsShown})`), -10 * s.hintsShown);
   add('wrong', T(`Błędne naprawy (${s.wrongFixes.length})`, `Wrong fixes (${s.wrongFixes.length})`), -15 * s.wrongFixes.length);
-  const extra = Math.max(0, s.commands.length + (s.checked?.length ?? 0) - ideal - 4);
+  const extra = Math.max(0, s.commands.length + (s.checked?.length ?? 0) - ideal - 8);
   add('wander', T('Dużo zbędnych kroków', 'Many unnecessary steps'), -Math.min(20, extra * 2));
   if (s.diagnosis && s.diagnosis !== `v:${s.variantId}`) add('diag', T('Błędna diagnoza', 'Wrong diagnosis'), -20);
   add('diagChanges', T('Zmiany diagnozy', 'Diagnosis changes'), -5 * s.diagChanges);
@@ -256,6 +246,9 @@ export function scoreBreakdown(s: ScoreInput, ideal: number): { total: number; i
 export function computeScore(s: ScoreInput, ideal: number): number {
   return scoreBreakdown(s, ideal).total;
 }
+
+/** Zmiany, które niczego nie psują i są częścią zwykłej pracy: nie odejmują punktów jako „niepotrzebne”. */
+const HARMLESS = /^(pc\.renew|pc\.map|ad\.mustchange):/;
 
 const banner = (t: Ticket): TermEntry => {
   const en = useUi.getState().lang === 'en';
@@ -303,7 +296,7 @@ export const useHelpdesk = create<HelpdeskState>((set, get) => {
     if (!fixes.length || stepOfCorrect) {
       const partial = isPartOfFix(t, action);
       const dup = s.actionsDone.some((a) => sameAction(a, action));
-      set({ actionsDone: dup ? s.actionsDone : done, extraActions: partial || dup || effect.reverted ? s.extraActions : [...s.extraActions, action], sessionFaults: effect.faults, awaitingTest: true });
+      set({ actionsDone: dup ? s.actionsDone : done, extraActions: partial || dup || effect.reverted || HARMLESS.test(action) ? s.extraActions : [...s.extraActions, action], sessionFaults: effect.faults, awaitingTest: true });
       return changed;
     }
     if (!s.diagnosis) {
@@ -313,6 +306,8 @@ export const useHelpdesk = create<HelpdeskState>((set, get) => {
       ];
     }
     set({ actionsDone: done, sessionFaults: effect.faults, awaitingTest: true });
+    // Sprzątanie dysku już po właściwej naprawie to dobry nawyk, a nie zła naprawa
+    if (s.fixedPending && action.startsWith('pc.cleanmgr:')) return changed;
     // Cofnięcie własnej pomyłki (np. ponowne włączenie konta) to nie kolejna zła naprawa
     if (effect.reverted && !fixes.some((f) => f.id === v.correctFix)) return changed;
     const fix = fixes.find((f) => f.id === v.correctFix) ?? fixes[0];
@@ -450,28 +445,9 @@ export const useHelpdesk = create<HelpdeskState>((set, get) => {
   },
   plan: freshPlan(),
   toolsOpened: [],
-  planAdd: (id) => set((s) => (s.plan.order.includes(id) ? {} : { plan: { ...s.plan, order: [...s.plan.order, id], issues: null } })),
-  planRemove: (id) => set((s) => ({ plan: { ...s.plan, order: s.plan.order.filter((x) => x !== id), issues: null } })),
-  planClear: () => set((s) => ({ plan: { ...s.plan, order: [], issues: null } })),
-  planSubmit: () => {
-    const s = get();
-    const t = getTicket(s.ticketId);
-    const v = getVariant(t, s.variantId);
-    if (!t || !v) return;
-    const res = evaluatePlan(buildPlan(t, v), s.plan.order);
-    set({ plan: { ...s.plan, attempts: s.plan.attempts + 1, issues: res.issues, status: res.ok ? 'accepted' : 'building' } });
-  },
-  planReveal: () => {
-    const s = get();
-    const t = getTicket(s.ticketId);
-    const v = getVariant(t, s.variantId);
-    if (!t || !v) return;
-    set({ plan: { ...s.plan, order: modelOrder(buildPlan(t, v)), revealed: true, issues: [] } });
-  },
-  planSkip: () => set((s) => ({ plan: { ...s.plan, status: 'skipped' } })),
-  planBuild: () => set((s) => ({ plan: { ...s.plan, status: 'building' } })),
+  cmdUses: loadJson('helpdesk-cmd-uses', {}),
   planTick: (id) => set((s) => ({ plan: { ...s.plan, ticks: s.plan.ticks.includes(id) ? s.plan.ticks.filter((x) => x !== id) : [...s.plan.ticks, id] } })),
-  planHint: (id) => set((s) => ({ plan: { ...s.plan, hints: { ...s.plan.hints, [id]: Math.min(3, (s.plan.hints[id] ?? 0) + 1) } } })),
+  planShow: (id) => set((s) => ({ plan: { ...s.plan, shown: [...s.plan.shown, id] } })),
   asked: [],
   checked: [],
   consoleTab: 'terminal',
@@ -541,7 +517,7 @@ export const useHelpdesk = create<HelpdeskState>((set, get) => {
     if (lines.length) set({ lastMessage: lines });
     return lines;
   },
-  setDiagnosis: (id) => set((s) => ({ diagnosis: id, diagChanges: s.diagnosis && s.diagnosis !== id ? s.diagChanges + 1 : s.diagChanges })),
+  setDiagnosis: (id) => set((s) => ({ diagnosis: id, plan: s.diagnosis ? s.plan : { ...s.plan, fixFrom: s.commands.length }, diagChanges: s.diagnosis && s.diagnosis !== id ? s.diagChanges + 1 : s.diagChanges })),
   verifyIdentity: () => {
     const s = get();
     const t = getTicket(s.ticketId);
@@ -703,6 +679,13 @@ export const useHelpdesk = create<HelpdeskState>((set, get) => {
     // Objaśnienie polecenia po polsku – raz na zgłoszenie dla danego polecenia
     const help = s.explain && !/^(explain|wyjaśnij|wyjasnij|help|cls|clear)\b/i.test(line.trim()) ? helpFor(line) : undefined;
     const helpKey = help ? help.pl : '';
+    // Pierwsze użycie polecenia w tym zgłoszeniu – zapamiętaj, że już je znasz
+    const key = cmdKey(line);
+    if (helpFor(line) && !s.commands.some((c) => cmdKey(c) === key)) {
+      const cmdUses = { ...s.cmdUses, [key]: (s.cmdUses[key] ?? 0) + 1 };
+      saveJson('helpdesk-cmd-uses', cmdUses);
+      set({ cmdUses });
+    }
     const explainLines: Line[] = help && !s.explained.includes(helpKey) ? [{ text: `ℹ ${useUi.getState().lang === 'en' ? help.en : help.pl}`, tone: 'muted' }] : [];
     set({
       explained: explainLines.length ? [...s.explained, helpKey] : s.explained,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { tickets } from '../../data/tickets';
-import { buildPlan, cardDone, evaluatePlan, kindOf, modelOrder, type PlanProgress } from '../plan';
+import { buildPlan, cardDone, kindOf, type PlanProgress } from '../plan';
 
 const all = tickets.flatMap((t) => t.variants.map((v) => ({ t, v })));
 const none: PlanProgress = { commands: [], asked: [], checked: [], toolsOpened: [], identityDone: false, diagnosed: false, fixed: false, verified: false, noteDone: false };
@@ -17,15 +17,9 @@ describe('plan działania – budowa', () => {
     const firstAct = kinds.indexOf('act');
     if (firstAct >= 0) expect(kinds.indexOf('diagnose')).toBeLessThan(firstAct);
     expect(kinds.slice(-2)).toEqual(['verify', 'note']);
-    // Wzorcowa kolejność przechodzi własną ocenę
-    expect(evaluatePlan(p, modelOrder(p))).toEqual({ ok: true, issues: [] });
-    // Unikalne id, pułapki tylko w puli
-    const ids = p.pool.map((c) => c.id);
+    const ids = p.expected.map((c) => c.id);
     expect(new Set(ids).size).toBe(ids.length);
-    const traps = p.pool.filter((c) => c.kind === 'trap');
-    expect(traps.length).toBeLessThanOrEqual(2);
-    expect(traps.every((c) => !!c.trapWhy?.pl && !p.expected.includes(c))).toBe(true);
-    // Karty mówią o celu, a nie podają polecenia wprost (polecenie jest dopiero w 3. podpowiedzi)
+    // Karty mówią o celu, a nie podają polecenia wprost (polecenie podaje coach.ts)
     for (const c of p.expected) expect(c.text.pl).not.toMatch(/^([A-Z][a-z]+-[A-Z]|ipconfig|nslookup|ping |ssh |show |net |gpupdate|netsh|w32tm|tracert|whoami|klist|dsregcmd|manage-bde|nltest|taskkill|tasklist|interface )/i);
   });
 
@@ -46,32 +40,6 @@ describe('plan działania – budowa', () => {
   });
 });
 
-describe('plan działania – ocena', () => {
-  it('pułapka, brak kroku i naprawa przed diagnozą dają konkretne uwagi', () => {
-    const p = plan('logon-dns', 'dns-8888');
-    const model = modelOrder(p);
-    const trap = p.pool.find((c) => c.kind === 'trap')!;
-    const withTrap = evaluatePlan(p, [...model.slice(0, -1), trap.id, model.at(-1)!]);
-    expect(withTrap.ok).toBe(false);
-    expect(withTrap.issues.some((i) => i.kind === 'trap' && i.text.pl.includes(trap.text.pl))).toBe(true);
-
-    expect(evaluatePlan(p, model.slice(1)).issues.some((i) => i.kind === 'missing')).toBe(true);
-
-    const act = p.expected.find((c) => c.kind === 'act')!.id;
-    const swapped = [act, ...model.filter((id) => id !== act)];
-    expect(evaluatePlan(p, swapped).issues.some((i) => i.kind === 'order' && /przed diagnozą/.test(i.text.pl))).toBe(true);
-  });
-
-  it('notatka nie na końcu i sprawdzenie z użytkownikiem przed naprawą to błędy kolejności', () => {
-    const p = plan('logon-dns', 'dns-8888');
-    const model = modelOrder(p);
-    const noteFirst = ['note', ...model.filter((id) => id !== 'note')];
-    expect(evaluatePlan(p, noteFirst).issues.some((i) => /ostatni krok/.test(i.text.pl))).toBe(true);
-    const verifyFirst = ['verify', ...model.filter((id) => id !== 'verify')];
-    expect(evaluatePlan(p, verifyFirst).issues.some((i) => /dopiero po naprawie/.test(i.text.pl))).toBe(true);
-  });
-});
-
 describe('plan działania – odhaczanie', () => {
   it('polecenie w terminalu odhacza krok, nawet z innymi parametrami', () => {
     const p = plan('account-locked', 'lockout');
@@ -79,6 +47,14 @@ describe('plan działania – odhaczanie', () => {
     expect(cardDone(check, none)).toBe(false);
     expect(cardDone(check, { ...none, commands: ['get-aduser pnowak -Properties *'] })).toBe(true);
     expect(cardDone(check, { ...none, commands: ['Get-ADGroupMember IT'] })).toBe(false);
+  });
+
+  it('to samo polecenie w dwóch krokach odhacza tylko ten, którego dotyczy', () => {
+    const p = plan('helpdesk-rights', 'no-group');
+    const two = p.expected.filter((c) => c.step?.startsWith('Get-ADPrincipalGroupMembership'));
+    expect(two).toHaveLength(2);
+    const typed = { ...none, commands: [two[0].step!] };
+    expect(two.map((c) => cardDone(c, typed))).toEqual([true, false]);
   });
 
   it('pytanie do użytkownika i oględziny na miejscu odhaczają swoje kroki', () => {

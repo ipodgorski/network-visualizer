@@ -6,7 +6,9 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowRight, ArrowUp, Dices, Inbox, MessageSquareQuote, NotebookPen, PhoneOff, Star, X } from 'lucide-react';
 import { CLOSINGS, satisfactionStars } from '../../data/callers';
+import { helpFor } from '../../data/cmdHelp';
 import { describeAction } from '../../engine/actions';
+import { cmdKey } from '../../engine/coach';
 import { describeChange } from '../../engine/sideEffects';
 import { exampleNote } from '../../engine/notes';
 import { planTxt } from '../../i18n/ui/plan';
@@ -39,6 +41,9 @@ export function SummaryModal() {
   const wrongTried = ticket && variant ? [...new Set(hd.wrongFixes)].filter((id) => id !== variant.correctFix).map((id) => ticket.fixes.find((f) => f.id === id)).filter((f) => !!f).map((f) => ({ f, why: f.feedbackByVariant?.[variant.id] ?? (f.feedback.pl.trim() ? f.feedback : null) })) : [];
   // Okno jest zawsze w drzewie – po powrocie do kolejki zgłoszenia już nie ma, a lista sprawdzeń jeszcze tak
   const steps = ticket ? [...hd.commands, ...hd.checked.map((c) => '🔎 ' + lt(ticket.checks?.find((k) => k.id === c)?.label)), ...hd.actionsDone.map((a) => '⚙ ' + lt(describeAction(a)))] : [];
+
+  // Komendy użyte w zgłoszeniu, każda raz, z objaśnieniem – do zapamiętania
+  const learned = ticket ? hd.commands.filter((c, i, all) => helpFor(c) && !/^(end|exit)$/i.test(c) && all.findIndex((o) => cmdKey(o) === cmdKey(c)) === i) : [];
 
   // Dalej można przejść dopiero po zakończeniu rozmowy. Klik w przycisk albo X przed tym przewija do wyboru zakończenia i go podświetla.
   const closingRef = useRef<HTMLElement>(null);
@@ -217,11 +222,17 @@ export function SummaryModal() {
                 ))}
               </ol>
             </section>
-            {hd.plan.status === 'accepted' && (
-              <p className="mt-3 text-[12px] text-slate-400">
-                <span className="text-slate-500">{planTxt[lang].title}:</span> {hd.plan.revealed ? planTxt[lang].shown : planTxt[lang].attempts(hd.plan.attempts)}
-                {Object.values(hd.plan.hints).some((n) => n >= 3) && ` ${planTxt[lang].exactUsed(Object.values(hd.plan.hints).filter((n) => n >= 3).length)}`}
-              </p>
+            {learned.length > 0 && (
+              <section className="mt-4">
+                <H>{planTxt[lang].remember}</H>
+                <ul className="mt-1.5 space-y-1 text-[12px] text-slate-300">
+                  {learned.map((c) => (
+                    <li key={c}>
+                      <code className="font-mono text-sky-200">{c}</code> – {lt(helpFor(c))}
+                    </li>
+                  ))}
+                </ul>
+              </section>
             )}
             {steps.length > 0 && (
               <section className="mt-4">
