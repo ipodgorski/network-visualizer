@@ -162,6 +162,14 @@ describe('UI – praca nad zgłoszeniem', () => {
     expect(screen.getByText(/tylko konta zablokowane/)).toBeTruthy();
   });
 
+  it('przewodnik wyłączony: w zgłoszeniu jest widoczny przycisk, który go włącza', async () => {
+    openHelpDesk();
+    act(() => useHelpdesk.getState().openTicket('cable-unplugged', 'damaged'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Włącz przewodnik' }));
+    expect(await screen.findByText('Co teraz zrobić')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Włącz przewodnik' })).toBeNull();
+  });
+
   it('konsola AD: wejście do OU, właściwości konta → „Odblokuj konto”, a w GPMC zmiana ustawienia GPO zostaje w domenie', async () => {
     openHelpDesk();
     act(() => {

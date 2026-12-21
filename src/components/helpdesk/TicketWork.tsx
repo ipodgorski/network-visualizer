@@ -19,7 +19,7 @@ import { ShiftClock } from './ShiftUi';
 import { LEVEL, OptionButton, PRIORITY, Pill, Section, Timer } from './ui';
 import { ticketTxt as TXT } from '../../i18n/ui/ticket';
 import { planTxt } from '../../i18n/ui/plan';
-import { investigation, PlanPanel, useCoach } from './PlanPanel';
+import { CurrentStepBar, investigation, PlanPanel, useCoach } from './PlanPanel';
 import { useTutorial } from './Tutorial';
 
 /** Tryb z przewodnikiem (wyłączony na czas samouczka, który prowadzi po swojemu). */
@@ -317,6 +317,15 @@ export function TicketWork() {
       </article>
 
       {guided && <PlanPanel />}
+      {!guided && !tutorial && (
+        <div className="rounded-xl border border-sky-400/40 bg-sky-400/5 p-3">
+          <p className="text-[13px] font-medium text-white">{p.offTitle}</p>
+          <p className="mt-0.5 text-[11.5px] leading-relaxed text-slate-300">{p.offText}</p>
+          <button onClick={() => hd.setGuided(true)} className="mt-2 flex items-center gap-1.5 rounded-lg border border-sky-400/50 bg-sky-400/10 px-2.5 py-1 text-xs text-sky-200 hover:bg-sky-400/20">
+            <Compass size={13} /> {p.turnOn}
+          </button>
+        </div>
+      )}
       <Conversation />
       <OnSite />
       <Diagnosis />
@@ -352,6 +361,7 @@ export function TicketWork() {
           </button>
         )}
       </div>
+      {guided && <CurrentStepBar />}
     </div>
   );
 }
